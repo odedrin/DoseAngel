@@ -13,6 +13,13 @@ import type { StopwatchType } from '@/types/models';
 export interface GraphEntry {
   type: StopwatchType;
   startTime: number;
+  /**
+   * A dose that is planned but not confirmed taken. Drawn in the same
+   * dotted, faded style as Plan overlay curves so it reads as "not real
+   * yet", with no past/future split: the whole curve is hypothetical,
+   * even the part before now.
+   */
+  hypothetical?: boolean;
 }
 
 /** A vertical start-time marker shown in plan mode instead of full curves */
@@ -432,8 +439,21 @@ export const Graph = forwardRef<GraphRef, GraphProps>(function Graph(
     // ── Per-entry curves ──────────────────────────────────────────────────
     const swPaths = entries.map(e => {
       const vals = times.map(t => evaluate(e.type, t - e.startTime));
+      if (e.hypothetical) {
+        // One unbroken ghost curve — splitting it at "now" would render the
+        // earlier half as something that actually happened.
+        return {
+          color: e.type.color,
+          hypothetical: true,
+          past: '',
+          future: '',
+          ghost: buildPath(times, vals, 0, times.length, mapT, mapV),
+        };
+      }
       return {
         color:  e.type.color,
+        hypothetical: false,
+        ghost:  '',
         past:   buildPath(times, vals, 0, Math.min(splitIdx + 1, times.length), mapT, mapV),
         future: buildPath(times, vals, Math.max(splitIdx - 1, 0), times.length, mapT, mapV),
       };
@@ -538,6 +558,13 @@ export const Graph = forwardRef<GraphRef, GraphProps>(function Graph(
         {data.swPaths.map((p, i) =>
           p.future ? (
             <Path key={`swf-${i}`} d={p.future} stroke={p.color} strokeWidth={1.5} fill="none" strokeOpacity={0.2} strokeDasharray="5,4" />
+          ) : null,
+        )}
+
+        {/* Scheduled-but-unconfirmed doses — same ghost style as plan curves */}
+        {data.swPaths.map((p, i) =>
+          p.ghost ? (
+            <Path key={`swg-${i}`} d={p.ghost} stroke={p.color} strokeWidth={1} fill="none" strokeOpacity={0.35} strokeDasharray="3,5" />
           ) : null,
         )}
 

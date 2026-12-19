@@ -153,13 +153,12 @@ export default function LiveGraphScreen() {
     }
     return state.activeStopwatches
       .filter(sw => !hiddenGraphIds.has(sw.id))
-      // An unconfirmed plan whose time has passed would render partly solid,
-      // reading as a dose that was taken. Drop it until it's confirmed.
-      .filter(sw => !(sw.scheduled && sw.startTime <= now))
       .flatMap(sw => {
         const tp = state.types.find(t => t.id === sw.typeId);
         if (!tp) return [];
-        return [{ type: tp, startTime: now - effectiveElapsed(sw, now) }];
+        // A plan still projects into the sum (seeing the combination is the
+        // point of scheduling), but its own curve is drawn as a ghost.
+        return [{ type: tp, startTime: now - effectiveElapsed(sw, now), hypothetical: !!sw.scheduled }];
       });
   }, [state.activeStopwatches, state.types, hiddenGraphIds, now, showTrackingDemo, demoType, demoStartTime]);
 
