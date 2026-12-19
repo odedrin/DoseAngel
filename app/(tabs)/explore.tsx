@@ -46,7 +46,7 @@ const TOUR_DEMO_PLAN_ID = '__tour_demo_plan__';
 export default function LiveGraphScreen() {
   const colorScheme = useColorScheme() ?? 'light';
   const isDark = colorScheme === 'dark';
-  const { state, stopStopwatch, updateStopwatchStartTime } = useStopwatch();
+  const { state, stopStopwatch, updateStopwatchStartTime, confirmStopwatch } = useStopwatch();
   // Guards "Start now" on a scheduled dose (it may now collide with a
   // running dose of the same substance, or with a new set of overlaps).
   const startNowGuard = useInteractionGuard();
@@ -127,11 +127,12 @@ export default function LiveGraphScreen() {
   } : null;
   const displayStopwatches: ActiveStopwatch[] = demoStopwatch ? [demoStopwatch] : state.activeStopwatches;
 
-  // Stopwatches whose start time is still in the future live in their own
-  // "Scheduled" section; they move to "Running now" on the tick they start.
-  const runningStopwatches = displayStopwatches.filter(sw => effectiveElapsed(sw, now) >= 0);
+  // Scheduled doses are plans, so they stay in their own section until the
+  // user confirms taking one. The clock reaching their start time is not
+  // evidence they were taken: the countdown just flips to "5m ago".
+  const runningStopwatches = displayStopwatches.filter(sw => !sw.scheduled);
   const scheduledStopwatches = displayStopwatches
-    .filter(sw => effectiveElapsed(sw, now) < 0)
+    .filter(sw => sw.scheduled)
     .sort((a, b) => a.startTime - b.startTime);
 
   // "Preview it on Live" explains the plan overlay chips, which don't render
@@ -152,6 +153,9 @@ export default function LiveGraphScreen() {
     }
     return state.activeStopwatches
       .filter(sw => !hiddenGraphIds.has(sw.id))
+      // An unconfirmed plan whose time has passed would render partly solid,
+      // reading as a dose that was taken. Drop it until it's confirmed.
+      .filter(sw => !(sw.scheduled && sw.startTime <= now))
       .flatMap(sw => {
         const tp = state.types.find(t => t.id === sw.typeId);
         if (!tp) return [];
@@ -566,7 +570,8 @@ export default function LiveGraphScreen() {
                 const isLast = idx === scheduledStopwatches.length - 1;
                 const startAt = sw.startTime + (sw.totalPausedMs ?? 0);
                 const peakAt = startAt + type.onsetDuration + type.comeupDuration;
-                const eta = formatOffset(startAt - now).replace(/^\+/, '');
+                const isOverdue = startAt <= now;
+                const eta = formatOffset(Math.abs(startAt - now)).replace(/^\+/, '');
 
                 return (
                   <TouchableOpacity
@@ -581,7 +586,7 @@ export default function LiveGraphScreen() {
                         {formatClock(startAt, now)}
                       </Text>
                       <Text style={[styles.schedEta, { color: subColor }]} numberOfLines={1}>
-                        {eta === 'now' ? 'now' : `in ${eta}`}
+                        {eta === 'now' ? 'now' : isOverdue ? `${eta} ago` : `in ${eta}`}
                       </Text>
                     </View>
 
@@ -606,13 +611,21 @@ export default function LiveGraphScreen() {
                       </View>
                       <TouchableOpacity
                         style={[styles.startNowBtn, { borderColor: type.color }]}
-                        onPress={() => startNowGuard.guardDose(
-                          type.id, Date.now(), sw.id,
-                          () => updateStopwatchStartTime(sw.id, Date.now()),
-                        )}
+                        onPress={() => {
+                          // Overdue: the likely intent is "yes, I took it then",
+                          // so confirm at the time it was scheduled for. Still
+                          // upcoming: the user is taking it now.
+                          const takenAt = isOverdue ? startAt : Date.now();
+                          startNowGuard.guardDose(
+                            type.id, takenAt, sw.id,
+                            () => confirmStopwatch(sw.id, takenAt),
+                          );
+                        }}
                         hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                       >
-                        <Text style={[styles.startNowText, { color: type.color }]}>▶ Start now</Text>
+                        <Text style={[styles.startNowText, { color: type.color }]}>
+                          {isOverdue ? '✓ Took it' : '▶ Start now'}
+                        </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[styles.actionBtn, { borderColor: cardBorder }]}

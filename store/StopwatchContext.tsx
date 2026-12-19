@@ -93,7 +93,8 @@ type Action =
   | { type: 'ADD_TYPE'; payload: StopwatchType }
   | { type: 'UPDATE_TYPE'; payload: StopwatchType }
   | { type: 'DELETE_TYPE'; payload: string }
-  | { type: 'START_STOPWATCH'; payload: { typeId: string; label?: string; startTime?: number } }
+  | { type: 'START_STOPWATCH'; payload: { typeId: string; label?: string; startTime?: number; scheduled?: boolean } }
+  | { type: 'CONFIRM_STOPWATCH'; payload: { id: string; startTime?: number } }
   | { type: 'STOP_STOPWATCH'; payload: string }
   | { type: 'PAUSE_STOPWATCH'; payload: { id: string; now: number } }
   | { type: 'RESUME_STOPWATCH'; payload: { id: string; now: number } }
@@ -184,6 +185,7 @@ function reducer(rawState: AppState, action: Action): AppState {
             id: genId(),
             typeId: action.payload.typeId,
             startTime: action.payload.startTime ?? Date.now(),
+            scheduled: action.payload.scheduled || undefined,
             label: action.payload.label,
           },
         ],
@@ -219,12 +221,36 @@ function reducer(rawState: AppState, action: Action): AppState {
         }),
       };
 
+    case 'CONFIRM_STOPWATCH':
+      return {
+        ...state,
+        activeStopwatches: state.activeStopwatches.map(sw =>
+          sw.id === action.payload.id
+            ? {
+                ...sw,
+                scheduled: undefined,
+                startTime: action.payload.startTime ?? sw.startTime,
+                pausedAt: undefined,
+                totalPausedMs: 0,
+              }
+            : sw,
+        ),
+      };
+
     case 'UPDATE_STOPWATCH_START':
       return {
         ...state,
         activeStopwatches: state.activeStopwatches.map(sw =>
           sw.id === action.payload.id
-            ? { ...sw, startTime: action.payload.newStartTime, pausedAt: undefined, totalPausedMs: 0 }
+            ? {
+                ...sw,
+                startTime: action.payload.newStartTime,
+                // Moving a dose into the future makes it a plan again;
+                // moving it into the past confirms it as taken.
+                scheduled: action.payload.newStartTime > Date.now() || undefined,
+                pausedAt: undefined,
+                totalPausedMs: 0,
+              }
             : sw,
         ),
       };
@@ -270,6 +296,10 @@ function reducer(rawState: AppState, action: Action): AppState {
           const type = state.types.find(t => t.id === sw.typeId);
           if (!type) return false;
           const total = totalDuration(type);
+
+          // Unconfirmed plan: keep it until well past the time it was set
+          // for, then assume it never happened.
+          if (sw.scheduled) return now - sw.startTime < KEEP_MS;
 
           if (sw.pausedAt !== undefined) {
             // Paused stopwatch: effectiveElapsed is frozen at pause time.
@@ -435,7 +465,12 @@ function reducer(rawState: AppState, action: Action): AppState {
 export interface StopwatchContextValue {
   state: AppState;
   /** Start a stopwatch. `startTime` (ms) defaults to now; past or future allowed. */
-  startStopwatch: (typeId: string, label?: string, startTime?: number) => void;
+  startStopwatch: (typeId: string, label?: string, startTime?: number, scheduled?: boolean) => void;
+  /**
+   * Confirm a scheduled dose was actually taken, moving it to Running now.
+   * `startTime` defaults to the time it was scheduled for.
+   */
+  confirmStopwatch: (id: string, startTime?: number) => void;
   stopStopwatch: (id: string) => void;
   pauseStopwatch: (id: string) => void;
   resumeStopwatch: (id: string) => void;
@@ -574,8 +609,12 @@ export function StopwatchProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(id);
   }, [hydrated]);
 
-  const startStopwatch = useCallback((typeId: string, label?: string, startTime?: number) => {
-    dispatch({ type: 'START_STOPWATCH', payload: { typeId, label, startTime } });
+  const startStopwatch = useCallback((typeId: string, label?: string, startTime?: number, scheduled?: boolean) => {
+    dispatch({ type: 'START_STOPWATCH', payload: { typeId, label, startTime, scheduled } });
+  }, []);
+
+  const confirmStopwatch = useCallback((id: string, startTime?: number) => {
+    dispatch({ type: 'CONFIRM_STOPWATCH', payload: { id, startTime } });
   }, []);
 
   const stopStopwatch = useCallback((id: string) => {
@@ -614,6 +653,7 @@ export function StopwatchProvider({ children }: { children: React.ReactNode }) {
   const evaluateSum = useCallback(
     (atTime: number = Date.now()) =>
       state.activeStopwatches.reduce((sum, sw) => {
+        if (sw.scheduled) return sum; // a plan, not a dose that was taken
         const type = state.types.find(t => t.id === sw.typeId);
         if (!type) return sum;
         const elapsed = effectiveElapsed(sw, atTime);
@@ -720,7 +760,7 @@ export function StopwatchProvider({ children }: { children: React.ReactNode }) {
   return (
     <StopwatchContext.Provider value={{
       state,
-      startStopwatch, stopStopwatch, pauseStopwatch, resumeStopwatch, updateStopwatchStartTime,
+      startStopwatch, confirmStopwatch, stopStopwatch, pauseStopwatch, resumeStopwatch, updateStopwatchStartTime,
       addType, updateType, deleteType, getTypeById, evaluateSum,
       toggleFavorite, reorderTypes, hideType, unhideType, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, setPlanOverlayMode,
       setSimpleMode, dismissSimpleModePrompt,

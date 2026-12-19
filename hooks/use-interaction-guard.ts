@@ -242,7 +242,10 @@ export function useInteractionGuard(): GuardResult {
 
   const handleStartAt = useCallback(
     (typeId: string, startTime: number) =>
-      guardDose(typeId, startTime, undefined, () => startStopwatch(typeId, undefined, startTime)),
+      guardDose(typeId, startTime, undefined, () =>
+        // A future start time is a plan the user has yet to confirm taking;
+        // a past one is a dose they are logging after the fact.
+        startStopwatch(typeId, undefined, startTime, startTime > Date.now())),
     [guardDose, startStopwatch],
   );
 

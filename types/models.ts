@@ -92,6 +92,15 @@ export interface ActiveStopwatch {
    * Does not include the current ongoing pause (if any).
    */
   totalPausedMs?: number;
+  /**
+   * True while this is a *plan*, not a record: the user scheduled the dose
+   * but has not confirmed taking it. A scheduled dose stays in the Live
+   * screen's Scheduled section even once its start time has passed (the
+   * countdown flips to "5m ago"), because the clock arriving is not
+   * evidence the dose was taken. Confirming clears the flag; until then it
+   * contributes nothing to the real sum.
+   */
+  scheduled?: boolean;
 }
 
 // ---------------------------------------------------------------------------
