@@ -45,6 +45,14 @@ export interface StopwatchType {
   comeupShape: CurveShape;
   offsetShape: CurveShape;
 
+  /**
+   * Plasma elimination half-life in ms (substances only). Used to keep
+   * interaction warnings active after the felt effects end: see
+   * interactionWindowEnd() in engine/curveEngine.ts. Undefined means the
+   * warning window ends with the effect curve.
+   */
+  halfLifeMs?: number;
+
   /** Built-in types cannot be deleted */
   isBuiltIn?: boolean;
   /**

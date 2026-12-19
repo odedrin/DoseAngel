@@ -7,7 +7,7 @@ import React, {
   useState,
 } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { evaluate, totalDuration } from '@/engine/curveEngine';
+import { evaluate, interactionWindowEnd, totalDuration } from '@/engine/curveEngine';
 import { DEFAULT_TYPES } from '@/constants/defaultTypes';
 import { SUBSTANCE_TYPES } from '@/constants/substanceDB';
 import type { ActiveStopwatch, Plan, PlannedEntry, StopwatchType } from '@/types/models';
@@ -31,6 +31,24 @@ function genId(): string {
 export function effectiveElapsed(sw: ActiveStopwatch, now: number): number {
   const base = sw.pausedAt !== undefined ? sw.pausedAt : now;
   return base - sw.startTime - (sw.totalPausedMs ?? 0);
+}
+
+/**
+ * Type ids of active stopwatches still inside their interaction window at
+ * `now` (see interactionWindowEnd). Finished doses can stay listed for up to
+ * 48h; this excludes the ones that no longer matter for interactions.
+ */
+export function typeIdsInInteractionWindow(
+  stopwatches: ActiveStopwatch[],
+  types: StopwatchType[],
+  now: number,
+): string[] {
+  return stopwatches.flatMap(sw => {
+    const type = types.find(t => t.id === sw.typeId);
+    if (!type) return [];
+    const start = now - effectiveElapsed(sw, now);
+    return interactionWindowEnd(type, start) > now ? [sw.typeId] : [];
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -64,6 +82,10 @@ export interface AppState {
    * edit survives across restarts. Absent for types the user never touched.
    */
   durationOverrides: Record<string, DurationOverride>;
+  /** Simple mode: a pared-down UI for use while under the influence. Default: false. */
+  simpleMode: boolean;
+  /** True once the user chose "Don't ask again" on the post-dose Simple mode suggestion. Default: false. */
+  simpleModePromptDismissed: boolean;
 }
 
 type Action =
@@ -71,7 +93,7 @@ type Action =
   | { type: 'ADD_TYPE'; payload: StopwatchType }
   | { type: 'UPDATE_TYPE'; payload: StopwatchType }
   | { type: 'DELETE_TYPE'; payload: string }
-  | { type: 'START_STOPWATCH'; payload: { typeId: string; label?: string } }
+  | { type: 'START_STOPWATCH'; payload: { typeId: string; label?: string; startTime?: number } }
   | { type: 'STOP_STOPWATCH'; payload: string }
   | { type: 'PAUSE_STOPWATCH'; payload: { id: string; now: number } }
   | { type: 'RESUME_STOPWATCH'; payload: { id: string; now: number } }
@@ -94,7 +116,9 @@ type Action =
   | { type: 'HIDE_TYPE'; payload: string }
   | { type: 'UNHIDE_TYPE'; payload: string }
   | { type: 'SET_DURATION_OVERRIDE'; payload: { id: string; durations: DurationOverride } }
-  | { type: 'CLEAR_DURATION_OVERRIDE'; payload: string };
+  | { type: 'CLEAR_DURATION_OVERRIDE'; payload: string }
+  | { type: 'SET_SIMPLE_MODE'; payload: boolean }
+  | { type: 'DISMISS_SIMPLE_MODE_PROMPT' };
 
 const DEFAULT_PLAN: Plan = { id: 'plan-default', name: 'My Plan', entries: [] };
 
@@ -108,6 +132,8 @@ const INITIAL_STATE: AppState = {
   showRedoseWarnings: true,
   planOverlayMode: 'markers',
   durationOverrides: {},
+  simpleMode: false,
+  simpleModePromptDismissed: false,
 };
 
 function reducer(rawState: AppState, action: Action): AppState {
@@ -121,6 +147,8 @@ function reducer(rawState: AppState, action: Action): AppState {
     showRedoseWarnings: rawState.showRedoseWarnings ?? true,
     planOverlayMode: rawState.planOverlayMode ?? 'markers',
     durationOverrides: rawState.durationOverrides ?? {},
+    simpleMode: rawState.simpleMode ?? false,
+    simpleModePromptDismissed: rawState.simpleModePromptDismissed ?? false,
   };
   switch (action.type) {
     case 'HYDRATE':
@@ -155,7 +183,7 @@ function reducer(rawState: AppState, action: Action): AppState {
           {
             id: genId(),
             typeId: action.payload.typeId,
-            startTime: Date.now(),
+            startTime: action.payload.startTime ?? Date.now(),
             label: action.payload.label,
           },
         ],
@@ -224,9 +252,18 @@ function reducer(rawState: AppState, action: Action): AppState {
     case 'SET_PLAN_OVERLAY_MODE':
       return { ...state, planOverlayMode: action.payload };
 
+    case 'SET_SIMPLE_MODE':
+      return { ...state, simpleMode: action.payload };
+
+    case 'DISMISS_SIMPLE_MODE_PROMPT':
+      return { ...state, simpleModePromptDismissed: true };
+
     case 'CLEANUP_STALE': {
       const now = action.payload;
-      const MS_24H = 24 * 60 * 60 * 1000;
+      // Finished doses stay listed for 48h after their effects end, and never
+      // before their interaction window closes (see interactionWindowEnd), so
+      // a lingering substance keeps triggering interaction warnings.
+      const KEEP_MS = 48 * 60 * 60 * 1000;
       return {
         ...state,
         activeStopwatches: state.activeStopwatches.filter(sw => {
@@ -236,12 +273,12 @@ function reducer(rawState: AppState, action: Action): AppState {
 
           if (sw.pausedAt !== undefined) {
             // Paused stopwatch: effectiveElapsed is frozen at pause time.
-            // Consider it stale if it's been paused for > 24h, OR if the
+            // Consider it stale if it's been paused for > 48h, OR if the
             // pause itself was already past the end of the comedown.
             const elapsedAtPause = sw.pausedAt - sw.startTime - (sw.totalPausedMs ?? 0);
             const endedAtPause = sw.startTime + (sw.totalPausedMs ?? 0) + total;
-            if (elapsedAtPause >= total && now - endedAtPause >= MS_24H) return false;
-            if (now - sw.pausedAt >= MS_24H) return false;
+            if (elapsedAtPause >= total && now - endedAtPause >= KEEP_MS) return false;
+            if (now - sw.pausedAt >= KEEP_MS) return false;
             return true;
           }
 
@@ -250,7 +287,8 @@ function reducer(rawState: AppState, action: Action): AppState {
           if (elapsed < total) return true; // comedown not finished yet
           // Wall-clock time when comedown ended
           const endedAt = sw.startTime + (sw.totalPausedMs ?? 0) + total;
-          return now - endedAt < MS_24H;
+          const windowEnd = interactionWindowEnd(type, sw.startTime + (sw.totalPausedMs ?? 0));
+          return now - endedAt < KEEP_MS || now < windowEnd;
         }),
       };
     }
@@ -396,7 +434,8 @@ function reducer(rawState: AppState, action: Action): AppState {
 
 export interface StopwatchContextValue {
   state: AppState;
-  startStopwatch: (typeId: string, label?: string) => void;
+  /** Start a stopwatch. `startTime` (ms) defaults to now; past or future allowed. */
+  startStopwatch: (typeId: string, label?: string, startTime?: number) => void;
   stopStopwatch: (id: string) => void;
   pauseStopwatch: (id: string) => void;
   resumeStopwatch: (id: string) => void;
@@ -414,6 +453,10 @@ export interface StopwatchContextValue {
   toggleInteractionBadges: () => void;
   toggleRedoseWarnings: () => void;
   setPlanOverlayMode: (mode: 'markers' | 'curves') => void;
+  /** Turns Simple mode on or off. */
+  setSimpleMode: (on: boolean) => void;
+  /** Stops the post-dose Simple mode suggestion from appearing again. */
+  dismissSimpleModePrompt: () => void;
   /** Edits a built-in/substance type's phase durations in place, persisting across restarts. */
   setSubstanceDurations: (id: string, durations: DurationOverride) => void;
   /** Reverts a previously-edited type's phase durations back to the bundled default. */
@@ -531,8 +574,8 @@ export function StopwatchProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(id);
   }, [hydrated]);
 
-  const startStopwatch = useCallback((typeId: string, label?: string) => {
-    dispatch({ type: 'START_STOPWATCH', payload: { typeId, label } });
+  const startStopwatch = useCallback((typeId: string, label?: string, startTime?: number) => {
+    dispatch({ type: 'START_STOPWATCH', payload: { typeId, label, startTime } });
   }, []);
 
   const stopStopwatch = useCallback((id: string) => {
@@ -611,6 +654,14 @@ export function StopwatchProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'SET_PLAN_OVERLAY_MODE', payload: mode });
   }, []);
 
+  const setSimpleMode = useCallback((on: boolean) => {
+    dispatch({ type: 'SET_SIMPLE_MODE', payload: on });
+  }, []);
+
+  const dismissSimpleModePrompt = useCallback(() => {
+    dispatch({ type: 'DISMISS_SIMPLE_MODE_PROMPT' });
+  }, []);
+
   const setSubstanceDurations = useCallback((id: string, durations: DurationOverride) => {
     dispatch({ type: 'SET_DURATION_OVERRIDE', payload: { id, durations } });
   }, []);
@@ -672,6 +723,7 @@ export function StopwatchProvider({ children }: { children: React.ReactNode }) {
       startStopwatch, stopStopwatch, pauseStopwatch, resumeStopwatch, updateStopwatchStartTime,
       addType, updateType, deleteType, getTypeById, evaluateSum,
       toggleFavorite, reorderTypes, hideType, unhideType, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, setPlanOverlayMode,
+      setSimpleMode, dismissSimpleModePrompt,
       setSubstanceDurations, resetSubstanceDurations,
       addPlan, createPlanWithEntries, renamePlan, deletePlan,
       addPlanEntry, removePlanEntry, updatePlanEntry, savePlanEdits,

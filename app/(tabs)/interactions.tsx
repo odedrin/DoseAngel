@@ -25,6 +25,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { SimpleModeBanner } from '@/components/SimpleMode';
 import { useLocalSearchParams } from 'expo-router';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useStopwatch } from '@/store/StopwatchContext';
@@ -182,6 +183,7 @@ export default function CheckComboScreen() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: bgColor }]}>
+      <SimpleModeBanner />
       {/* ── Screen headline (matches Live / Plan) ── */}
       <View style={styles.headline}>
         <Text style={[styles.headlineTitle, { color: textColor }]}>Check a Combo</Text>

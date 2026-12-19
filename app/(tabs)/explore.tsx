@@ -25,8 +25,15 @@ import type { GraphEntry, GraphRef, PlanCurve, PlanMarker } from '@/components/G
 import { useTourTarget } from '@/store/tourTargets';
 import { useTour } from '@/store/TourContext';
 import type { ActiveStopwatch, Plan } from '@/types/models';
+import { formatOffset } from '@/utils/formatOffset';
+import { formatClock } from '@/utils/formatClock';
+import { InteractionWarningModal } from '@/components/InteractionWarningModal';
+import { RedoseWarningModal } from '@/components/RedoseWarningModal';
+import { useInteractionGuard } from '@/hooks/use-interaction-guard';
+import { SimpleModeBanner, SimpleModePill } from '@/components/SimpleMode';
 
 const TICK_MS = 1000;
+
 
 // Onboarding tour: synthetic ids for illustrative demo data. Several tour
 // steps explain UI (the legend, the plan overlay chips) that has nothing to
@@ -40,6 +47,9 @@ export default function LiveGraphScreen() {
   const colorScheme = useColorScheme() ?? 'light';
   const isDark = colorScheme === 'dark';
   const { state, stopStopwatch, updateStopwatchStartTime } = useStopwatch();
+  // Guards "Start now" on a scheduled dose (it may now collide with a
+  // running dose of the same substance, or with a new set of overlaps).
+  const startNowGuard = useInteractionGuard();
 
   const [now, setNow] = useState(Date.now);
   const [visiblePlanIds, setVisiblePlanIds] = useState<Set<string>>(new Set());
@@ -75,6 +85,11 @@ export default function LiveGraphScreen() {
   // "Running now" card collapse state — collapsing it never shrinks the graph;
   // the screen itself scrolls to reveal the full stopwatch list instead.
   const [legendCollapsed, setLegendCollapsed] = useState(false);
+  const [scheduledCollapsed, setScheduledCollapsed] = useState(false);
+  const toggleScheduled = useCallback(() => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setScheduledCollapsed(prev => !prev);
+  }, []);
   const toggleLegend = useCallback(() => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setLegendCollapsed(prev => !prev);
@@ -111,6 +126,13 @@ export default function LiveGraphScreen() {
     startTime: demoStartTime,
   } : null;
   const displayStopwatches: ActiveStopwatch[] = demoStopwatch ? [demoStopwatch] : state.activeStopwatches;
+
+  // Stopwatches whose start time is still in the future live in their own
+  // "Scheduled" section; they move to "Running now" on the tick they start.
+  const runningStopwatches = displayStopwatches.filter(sw => effectiveElapsed(sw, now) >= 0);
+  const scheduledStopwatches = displayStopwatches
+    .filter(sw => effectiveElapsed(sw, now) < 0)
+    .sort((a, b) => a.startTime - b.startTime);
 
   // "Preview it on Live" explains the plan overlay chips, which don't render
   // at all until at least one plan exists. Show one fake chip while that
@@ -152,8 +174,8 @@ export default function LiveGraphScreen() {
     );
   }, [state.activeStopwatches]);
 
-  const earliestStart = displayStopwatches.length > 0
-    ? Math.min(...displayStopwatches.map(sw => sw.startTime))
+  const earliestStart = runningStopwatches.length > 0
+    ? Math.min(...runningStopwatches.map(sw => sw.startTime))
     : null;
   const elapsedSinceFirst = earliestStart !== null ? now - earliestStart : null;
 
@@ -249,6 +271,7 @@ export default function LiveGraphScreen() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: bgColor }]}>
+      <SimpleModeBanner />
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
@@ -257,7 +280,10 @@ export default function LiveGraphScreen() {
 
         {/* ── Screen headline ── */}
         <View style={styles.headline}>
-          <Text style={[styles.headlineTitle, { color: textColor }]}>Live</Text>
+          <View style={styles.headlineTitleRow}>
+            <Text style={[styles.headlineTitle, { color: textColor }]}>Live</Text>
+            <SimpleModePill />
+          </View>
           <Text style={[styles.headlineSubtitle, { color: subColor }]}>
             The current state of your trip
           </Text>
@@ -380,7 +406,7 @@ export default function LiveGraphScreen() {
               <Text style={[styles.legendTitle, { color: subColor }]}>
                 {isSelectMode
                   ? `${selectedIds.size} selected`
-                  : `Running now${displayStopwatches.length > 0 ? ` · ${displayStopwatches.length}` : ''}`}
+                  : `Running now${runningStopwatches.length > 0 ? ` · ${runningStopwatches.length}` : ''}`}
               </Text>
             </View>
             <View style={styles.legendHeaderActions}>
@@ -389,14 +415,14 @@ export default function LiveGraphScreen() {
                   <Text style={[styles.headerBtnText, { color: '#FF3B30' }]}>Remove</Text>
                 </TouchableOpacity>
               )}
-              {!legendCollapsed && !isSelectMode && state.activeStopwatches.length > 1 && (
+              {!legendCollapsed && !isSelectMode && runningStopwatches.length > 1 && (
                 <TouchableOpacity onPress={handleToggleAllGraph} style={styles.headerBtn}>
                   <Text style={[styles.headerBtnText, { color: accent }]}>
                     {hiddenGraphIds.size > 0 ? 'Show All' : 'Hide All'}
                   </Text>
                 </TouchableOpacity>
               )}
-              {!legendCollapsed && state.activeStopwatches.length > 0 && (
+              {!legendCollapsed && runningStopwatches.length > 0 && (
                 <TouchableOpacity
                   onPress={isSelectMode ? handleCancelSelect : () => setIsSelectMode(true)}
                   style={styles.headerBtn}
@@ -413,14 +439,16 @@ export default function LiveGraphScreen() {
               naturally and the outer page ScrollView handles overflow. */}
           {!legendCollapsed && (
           <View style={styles.legendList}>
-          {displayStopwatches.length === 0 ? (
+          {runningStopwatches.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={[styles.emptyText, { color: subColor }]}>
-                Tap + to start tracking your first dose.
+                {scheduledStopwatches.length > 0
+                  ? 'Nothing running yet. Your scheduled doses are below.'
+                  : 'Tap + to start tracking your first dose.'}
               </Text>
             </View>
           ) : (
-            displayStopwatches.map(sw => {
+            runningStopwatches.map(sw => {
               const type = state.types.find(t => t.id === sw.typeId);
               if (!type) return null;
               const isDemo = sw.id === TOUR_DEMO_STOPWATCH_ID;
@@ -514,6 +542,94 @@ export default function LiveGraphScreen() {
           )}
         </View>
 
+      {/* ── Container: Scheduled (stopwatches with a future start time) ── */}
+      {scheduledStopwatches.length > 0 && (
+        <View style={[styles.legendCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+          <TouchableOpacity
+            style={[styles.legendHeader, { borderBottomColor: cardBorder }, scheduledCollapsed && styles.legendHeaderCollapsed]}
+            onPress={toggleScheduled}
+            activeOpacity={0.7}
+          >
+            <View style={styles.legendHeaderTitleGroup}>
+              <Text style={[styles.legendChevron, { color: subColor }]}>{scheduledCollapsed ? '▸' : '▾'}</Text>
+              <Text style={[styles.legendTitle, { color: subColor }]}>
+                {`Scheduled · ${scheduledStopwatches.length}`}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          {!scheduledCollapsed && (
+            <View style={styles.schedList}>
+              {scheduledStopwatches.map((sw, idx) => {
+                const type = state.types.find(t => t.id === sw.typeId);
+                if (!type) return null;
+                const isLast = idx === scheduledStopwatches.length - 1;
+                const startAt = sw.startTime + (sw.totalPausedMs ?? 0);
+                const peakAt = startAt + type.onsetDuration + type.comeupDuration;
+                const eta = formatOffset(startAt - now).replace(/^\+/, '');
+
+                return (
+                  <TouchableOpacity
+                    key={sw.id}
+                    style={styles.schedRow}
+                    onPress={() => setEditingId(sw.id)}
+                    activeOpacity={0.6}
+                  >
+                    {/* Time column */}
+                    <View style={styles.schedTimeCol}>
+                      <Text style={[styles.schedClock, { color: textColor }]} numberOfLines={1}>
+                        {formatClock(startAt, now)}
+                      </Text>
+                      <Text style={[styles.schedEta, { color: subColor }]} numberOfLines={1}>
+                        {eta === 'now' ? 'now' : `in ${eta}`}
+                      </Text>
+                    </View>
+
+                    {/* Timeline rail */}
+                    <View style={styles.schedRail}>
+                      <View style={[styles.schedDot, { borderColor: type.color, backgroundColor: cardBg }]} />
+                      {!isLast && <View style={[styles.schedLine, { backgroundColor: cardBorder }]} />}
+                    </View>
+
+                    {/* Name + actions */}
+                    <View style={[
+                      styles.schedBody,
+                      !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: cardBorder },
+                    ]}>
+                      <View style={styles.schedInfo}>
+                        <Text style={[styles.rowName, { color: textColor }]} numberOfLines={1}>
+                          {type.name}
+                        </Text>
+                        <Text style={[styles.schedSub, { color: subColor }]} numberOfLines={1}>
+                          peak ~{formatClock(peakAt, now)}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        style={[styles.startNowBtn, { borderColor: type.color }]}
+                        onPress={() => startNowGuard.guardDose(
+                          type.id, Date.now(), sw.id,
+                          () => updateStopwatchStartTime(sw.id, Date.now()),
+                        )}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                      >
+                        <Text style={[styles.startNowText, { color: type.color }]}>▶ Start now</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.actionBtn, { borderColor: cardBorder }]}
+                        onPress={() => handleStop(sw.id)}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                      >
+                        <Text style={[styles.actionBtnText, { color: '#FF6B6B' }]}>✕</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+        </View>
+      )}
+
       </ScrollView>
 
       {/* FAB: add stopwatch (floats above the scrolling content) */}
@@ -534,6 +650,26 @@ export default function LiveGraphScreen() {
         isDark={isDark}
         onSave={(id, newStartTime) => updateStopwatchStartTime(id, newStartTime)}
         onClose={() => setEditingId(null)}
+      />
+
+      {/* Warnings for "Start now" on a scheduled dose */}
+      <RedoseWarningModal
+        visible={startNowGuard.redosePendingType !== null}
+        isDark={isDark}
+        typeName={startNowGuard.redosePendingType?.name ?? ''}
+        remainingMs={startNowGuard.redoseRemainingMs}
+        info={startNowGuard.redoseInfo}
+        onConfirm={startNowGuard.onConfirm}
+        onCancel={startNowGuard.onCancel}
+      />
+      <InteractionWarningModal
+        visible={startNowGuard.pendingType !== null}
+        isDark={isDark}
+        newSubstanceName={startNowGuard.pendingType?.name ?? ''}
+        pairs={startNowGuard.warningPairs}
+        confirmLabel="Start anyway"
+        onConfirm={startNowGuard.onConfirm}
+        onCancel={startNowGuard.onCancel}
       />
 
       {/* Add stopwatch modal */}
@@ -565,6 +701,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingBottom: 2,
     gap: 2,
+  },
+  headlineTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   headlineTitle: {
     fontSize: 28,
@@ -680,6 +821,21 @@ const styles = StyleSheet.create({
   legendList: { paddingBottom: 8 },
 
   emptyState: { padding: 28, alignItems: 'center' },
+
+  // Scheduled section (timeline layout)
+  schedList: { paddingTop: 2, paddingBottom: 4 },
+  schedRow: { flexDirection: 'row', alignItems: 'stretch', paddingHorizontal: 12, gap: 10 },
+  schedTimeCol: { width: 64, alignItems: 'flex-end', paddingTop: 12 },
+  schedClock: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  schedEta: { fontSize: 12, marginTop: 1, fontVariant: ['tabular-nums'] },
+  schedRail: { width: 12, alignItems: 'center' },
+  schedDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, marginTop: 15 },
+  schedLine: { flex: 1, width: 2, marginTop: 4, borderRadius: 1 },
+  schedBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 },
+  schedInfo: { flex: 1, minWidth: 0 },
+  schedSub: { fontSize: 12, marginTop: 2 },
+  startNowBtn: { borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 7 },
+  startNowText: { fontSize: 13, fontWeight: '700' },
   emptyText: { fontSize: 13, textAlign: 'center', lineHeight: 20 },
 
   // Legend rows

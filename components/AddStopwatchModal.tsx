@@ -14,9 +14,10 @@ function psychonautWikiUrl(name: string): string {
   const slug = name.replace(/\s*\(.*?\)\s*/g, '').trim();
   return `https://psychonautwiki.org/wiki/${encodeURIComponent(slug)}`;
 }
-import { useStopwatch } from '@/store/StopwatchContext';
+import { typeIdsInInteractionWindow, useStopwatch } from '@/store/StopwatchContext';
 import { InteractionWarningModal } from '@/components/InteractionWarningModal';
 import { RedoseWarningModal } from '@/components/RedoseWarningModal';
+import { StartTimePrompt } from '@/components/StartTimePrompt';
 import { Callout, SpotlightMask, useTourTargetRect } from '@/components/TourOverlay';
 import { useInteractionGuard } from '@/hooks/use-interaction-guard';
 import { useTour } from '@/store/TourContext';
@@ -124,10 +125,13 @@ function TypeRow({
 export function AddStopwatchModal({ visible, onClose, isDark }: Props) {
   const { state, toggleFavorite } = useStopwatch();
   const {
-    handleStart, pendingType, warningPairs,
-    redosePendingType, redoseRemainingMs,
+    handleStart, handleStartAt, pendingType, warningPairs,
+    redosePendingType, redoseRemainingMs, redoseInfo, isScheduling,
     onConfirm, onCancel,
   } = useInteractionGuard();
+
+  // Type awaiting the "start now or another time?" choice (full mode only).
+  const [timePromptType, setTimePromptType] = useState<StopwatchType | null>(null);
 
   // Onboarding tour: the "Mark a favorite" step spotlights the real star on
   // the first row of this sheet, so it needs to be able to open the sheet
@@ -151,7 +155,7 @@ export function AddStopwatchModal({ visible, onClose, isDark }: Props) {
 
   // Precompute worst interaction for each type vs currently active stopwatches
   const warningMap = useMemo(() => {
-    const activeTypeIds = state.activeStopwatches.map(sw => sw.typeId);
+    const activeTypeIds = typeIdsInInteractionWindow(state.activeStopwatches, state.types, Date.now());
     const map = new Map<string, InteractionStatus>();
     for (const type of state.types) {
       let worst: Interaction | undefined;
@@ -165,19 +169,44 @@ export function AddStopwatchModal({ visible, onClose, isDark }: Props) {
       if (worst) map.set(type.id, worst.status);
     }
     return map;
-  }, [state.activeStopwatches, state.types]);
+  // effectiveVisible: recompute on open, since windows expire with time.
+  }, [state.activeStopwatches, state.types, effectiveVisible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Clear pending warning whenever the sheet is closed externally
   useEffect(() => {
-    if (!effectiveVisible) onCancel();
+    if (!effectiveVisible) {
+      onCancel();
+      setTimePromptType(null);
+    }
   }, [effectiveVisible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Start a type: close the sheet only if no interaction warning was triggered.
   // If a warning was triggered, the sheet stays open and the warning modal appears on top.
+  // Outside Simple mode, first ask whether to start now or at another time.
   const handleTypeStart = useCallback((type: StopwatchType) => {
+    if (!state.simpleMode) {
+      setTimePromptType(type);
+      return;
+    }
     const warned = handleStart(type.id);
     if (!warned) onClose();
-  }, [handleStart, onClose]);
+  }, [handleStart, onClose, state.simpleMode]);
+
+  const handlePromptStartNow = useCallback(() => {
+    if (!timePromptType) return;
+    const id = timePromptType.id;
+    setTimePromptType(null);
+    const warned = handleStart(id);
+    if (!warned) onClose();
+  }, [timePromptType, handleStart, onClose]);
+
+  const handlePromptStartAt = useCallback((startTime: number) => {
+    if (!timePromptType) return;
+    const id = timePromptType.id;
+    setTimePromptType(null);
+    const warned = handleStartAt(id, startTime);
+    if (!warned) onClose();
+  }, [timePromptType, handleStartAt, onClose]);
 
   // Confirm from warning modal: only close the sheet once the warning chain
   // is fully resolved and the timer has actually started. If onConfirm
@@ -259,13 +288,21 @@ export function AddStopwatchModal({ visible, onClose, isDark }: Props) {
       {/* Interaction and redose warnings — rendered as absoluteFill overlays inside
           this Modal to avoid iOS's limitation of only one presented native Modal
           at a time. At most one of the two is ever pending simultaneously. */}
+      <StartTimePrompt
+        modal={false}
+        type={timePromptType}
+        isDark={isDark}
+        onStartNow={handlePromptStartNow}
+        onStartAt={handlePromptStartAt}
+        onCancel={() => setTimePromptType(null)}
+      />
       <InteractionWarningModal
         modal={false}
         visible={pendingType !== null}
         isDark={isDark}
         newSubstanceName={pendingType?.name ?? ''}
         pairs={warningPairs}
-        confirmLabel="Start anyway"
+        confirmLabel={isScheduling ? 'Schedule anyway' : 'Start anyway'}
         onConfirm={handleConfirm}
         onCancel={onCancel}
       />
@@ -275,6 +312,7 @@ export function AddStopwatchModal({ visible, onClose, isDark }: Props) {
         isDark={isDark}
         typeName={redosePendingType?.name ?? ''}
         remainingMs={redoseRemainingMs}
+        info={redoseInfo}
         onConfirm={handleConfirm}
         onCancel={onCancel}
       />

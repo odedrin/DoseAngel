@@ -17,6 +17,10 @@ import {
   clampM,
 } from '@/components/TimePickers';
 import type { ActiveStopwatch, StopwatchType } from '@/types/models';
+import { formatOffset } from '@/utils/formatOffset';
+import { InteractionWarningModal } from '@/components/InteractionWarningModal';
+import { RedoseWarningModal } from '@/components/RedoseWarningModal';
+import { useInteractionGuard } from '@/hooks/use-interaction-guard';
 
 interface Props {
   visible: boolean;
@@ -36,6 +40,12 @@ export function EditStopwatchStartModal({
   const [minute,    setMinute]    = useState(0);
   const [dayOffset, setDayOffset] = useState(0);
   const clockRef = useRef<ClockPickerHandle>(null);
+  const guard = useInteractionGuard();
+
+  // Drop any pending warning when the sheet closes.
+  useEffect(() => {
+    if (!visible) guard.onCancel();
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!visible || !stopwatch) return;
@@ -57,21 +67,20 @@ export function EditStopwatchStartModal({
   const handleBg  = isDark ? '#444' : '#DDD';
   const dividerBg = isDark ? '#222' : '#F0F0F0';
 
-  // Clamp to "now" — a running stopwatch cannot have a future start time
-  const newStartTime = Math.min(
-    (() => {
-      const d = new Date(currentTime);
-      d.setDate(d.getDate() + dayOffset);
-      d.setHours(hour, minute, 0, 0);
-      return d.getTime();
-    })(),
-    currentTime,
-  );
+  // Future start times are allowed: the stopwatch sits in the "pending"
+  // phase (contributes 0 to the curve) until its start time arrives.
+  const newStartTime = (() => {
+    const d = new Date(currentTime);
+    d.setDate(d.getDate() + dayOffset);
+    d.setHours(hour, minute, 0, 0);
+    return d.getTime();
+  })();
 
   const diffMinutes = Math.round((currentTime - newStartTime) / 60_000);
   const startedLabel =
-    diffMinutes === 0 ? 'Started just now'
-    : `Started ${diffMinutes}m ago`;
+    diffMinutes === 0 ? 'Starts now'
+    : diffMinutes > 0 ? `Started ${formatOffset(diffMinutes * 60_000).slice(1)} ago`
+    : `Starts in ${formatOffset(-diffMinutes * 60_000).slice(1)}`;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -124,9 +133,19 @@ export function EditStopwatchStartModal({
                 const d = new Date(currentTime);
                 d.setDate(d.getDate() + dayOffset);
                 d.setHours(effH, effM, 0, 0);
-                const effStartTime = Math.min(d.getTime(), currentTime);
-                onSave(stopwatch.id, effStartTime);
-                onClose();
+                const effStartTime = d.getTime();
+                const apply = () => { onSave(stopwatch.id, effStartTime); onClose(); };
+                // Scheduling (future start) or moving an already-scheduled
+                // dose: check interactions and redose timing against every
+                // other stopwatch at the new time. Retro-editing a running
+                // dose's past start time stays unchecked.
+                const now = Date.now();
+                const wasScheduled = stopwatch.startTime + (stopwatch.totalPausedMs ?? 0) > now;
+                if (effStartTime > now || wasScheduled) {
+                  guard.guardDose(type.id, effStartTime, stopwatch.id, apply);
+                } else {
+                  apply();
+                }
               }}
             >
               <Text style={styles.saveBtnText}>Update</Text>
@@ -134,6 +153,28 @@ export function EditStopwatchStartModal({
           </View>
         </View>
       </KeyboardAvoidingView>
+
+      {/* Warnings render as overlays inside this Modal (iOS can't stack two). */}
+      <RedoseWarningModal
+        modal={false}
+        visible={guard.redosePendingType !== null}
+        isDark={isDark}
+        typeName={guard.redosePendingType?.name ?? ''}
+        remainingMs={guard.redoseRemainingMs}
+        info={guard.redoseInfo}
+        onConfirm={guard.onConfirm}
+        onCancel={guard.onCancel}
+      />
+      <InteractionWarningModal
+        modal={false}
+        visible={guard.pendingType !== null}
+        isDark={isDark}
+        newSubstanceName={guard.pendingType?.name ?? ''}
+        pairs={guard.warningPairs}
+        confirmLabel={guard.isScheduling ? 'Schedule anyway' : 'Start anyway'}
+        onConfirm={guard.onConfirm}
+        onCancel={guard.onCancel}
+      />
     </Modal>
   );
 }

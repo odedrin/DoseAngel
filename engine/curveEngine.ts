@@ -95,6 +95,22 @@ export function totalDuration(type: StopwatchType): number {
   );
 }
 
+/** Number of half-lives after peak during which interactions still warn (~88% cleared). */
+export const INTERACTION_HALF_LIVES = 3;
+
+/**
+ * Absolute time (ms) until which a dose of `type` started at `startTime`
+ * still counts for interaction warnings: the later of the end of its effect
+ * curve and (time to peak + INTERACTION_HALF_LIVES × half-life). Many
+ * substances stay in the blood, still active, after the felt effects end.
+ */
+export function interactionWindowEnd(type: StopwatchType, startTime: number): number {
+  const curveEnd = totalDuration(type);
+  const toPeak = type.onsetDuration + type.comeupDuration;
+  const pk = type.halfLifeMs ? toPeak + INTERACTION_HALF_LIVES * type.halfLifeMs : 0;
+  return startTime + Math.max(curveEnd, pk);
+}
+
 export type Phase = 'onset' | 'comeup' | 'peak' | 'offset' | 'done' | 'pending';
 
 /** Which phase a stopwatch is in at elapsedMs */

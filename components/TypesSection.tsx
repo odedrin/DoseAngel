@@ -11,12 +11,13 @@
 
 import React, { useMemo, useState } from 'react';
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useStopwatch } from '@/store/StopwatchContext';
+import { typeIdsInInteractionWindow, useStopwatch } from '@/store/StopwatchContext';
 import { TypeCard } from '@/components/TypeCard';
 import { TypeEditorModal } from '@/components/TypeEditorModal';
 import { SubstanceDurationEditorModal } from '@/components/SubstanceDurationEditorModal';
 import { InteractionWarningModal } from '@/components/InteractionWarningModal';
 import { RedoseWarningModal } from '@/components/RedoseWarningModal';
+import { StartTimePrompt } from '@/components/StartTimePrompt';
 import { useInteractionGuard } from '@/hooks/use-interaction-guard';
 import {
   getInteraction,
@@ -44,10 +45,18 @@ export function TypesSection({ isDark }: Props) {
   } = useStopwatch();
 
   const {
-    handleStart, pendingType, warningPairs,
-    redosePendingType, redoseRemainingMs,
+    handleStart, handleStartAt, pendingType, warningPairs,
+    redosePendingType, redoseRemainingMs, redoseInfo, isScheduling,
     onConfirm, onCancel,
   } = useInteractionGuard();
+
+  // Outside Simple mode, ask "start now or another time?" before starting.
+  const [timePromptType, setTimePromptType] = useState<StopwatchType | null>(null);
+  const requestStart = (typeId: string) => {
+    if (state.simpleMode) { handleStart(typeId); return; }
+    const type = state.types.find(t => t.id === typeId);
+    if (type) setTimePromptType(type);
+  };
 
   const [editorVisible, setEditorVisible] = useState(false);
   const [editTarget, setEditTarget]       = useState<StopwatchType | null>(null);
@@ -118,7 +127,7 @@ export function TypesSection({ isDark }: Props) {
   const warningMap = useMemo(() => {
     const map = new Map<string, InteractionStatus>();
     if (!state.showInteractionBadges) return map;
-    const activeTypeIds = state.activeStopwatches.map(sw => sw.typeId);
+    const activeTypeIds = typeIdsInInteractionWindow(state.activeStopwatches, state.types, Date.now());
     for (const type of state.types) {
       let worst: Interaction | undefined;
       for (const activeId of activeTypeIds) {
@@ -148,7 +157,7 @@ export function TypesSection({ isDark }: Props) {
         isDark={isDark}
         isFavorite={(state.favoriteTypeIds ?? []).includes(item.id)}
         activeCount={state.activeStopwatches.filter(sw => sw.typeId === item.id).length}
-        onStart={handleStart}
+        onStart={requestStart}
         onEdit={openEditor}
         onEditDurations={openDurationEditor}
         onDelete={handleDelete}
@@ -211,7 +220,7 @@ export function TypesSection({ isDark }: Props) {
               isDark={isDark}
               isFavorite={(state.favoriteTypeIds ?? []).includes(item.id)}
               activeCount={state.activeStopwatches.filter(sw => sw.typeId === item.id).length}
-              onStart={handleStart}
+              onStart={requestStart}
               onEdit={openEditor}
               onEditDurations={openDurationEditor}
               onDelete={handleDelete}
@@ -243,12 +252,27 @@ export function TypesSection({ isDark }: Props) {
         isDark={isDark}
       />
 
+      <StartTimePrompt
+        type={timePromptType}
+        isDark={isDark}
+        onStartNow={() => {
+          const t = timePromptType;
+          setTimePromptType(null);
+          if (t) handleStart(t.id);
+        }}
+        onStartAt={startTime => {
+          const t = timePromptType;
+          setTimePromptType(null);
+          if (t) handleStartAt(t.id, startTime);
+        }}
+        onCancel={() => setTimePromptType(null)}
+      />
       <InteractionWarningModal
         visible={pendingType !== null}
         isDark={isDark}
         newSubstanceName={pendingType?.name ?? ''}
         pairs={warningPairs}
-        confirmLabel="Start anyway"
+        confirmLabel={isScheduling ? 'Schedule anyway' : 'Start anyway'}
         onConfirm={onConfirm}
         onCancel={onCancel}
       />
@@ -257,6 +281,7 @@ export function TypesSection({ isDark }: Props) {
         isDark={isDark}
         typeName={redosePendingType?.name ?? ''}
         remainingMs={redoseRemainingMs}
+        info={redoseInfo}
         onConfirm={onConfirm}
         onCancel={onCancel}
       />

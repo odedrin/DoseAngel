@@ -637,6 +637,30 @@
         <li>In select mode, a <strong>checkbox circle</strong> replaces the action buttons</li>
       </ul>
 
+      <h4>Starting a stopwatch: now or another time</h4>
+      <p>Outside Simple mode, picking a type (from the + sheet on Live, or Start on a type card in Settings) opens <code>StartTimePrompt</code>: <strong>Start now</strong>, <strong>Pick a time</strong>, or Cancel. Pick a time shows the clock picker (with day column) and timeline summary; past times log a dose taken earlier, future times schedule it (button reads "Schedule"). The chosen time goes through <code>handleStartAt</code> in the interaction guard, so interaction and redose warnings apply at that time. In Simple mode (<code>state.simpleMode</code>) the prompt is skipped and the stopwatch starts immediately.</p>
+
+      <h4>Container 4: Scheduled</h4>
+      <p>Editing a running stopwatch's start time (✎) now accepts times in the future. A stopwatch whose start time hasn't arrived yet is in the <code>pending</code> phase: it contributes 0 to the sum and only appears as a dashed future curve on the graph. These stopwatches are listed in a separate collapsible <strong>Scheduled · N</strong> card below Running now (hidden when there are none), sorted by start time, in a timeline layout:</p>
+      <ul>
+        <li><strong>Time column</strong>: start clock time (weekday prefix if not today) and a countdown ("in 25m").</li>
+        <li><strong>Rail</strong>: a type-colored dot joined to the next entry by a vertical line.</li>
+        <li><strong>Body</strong>: substance name and approximate peak time (start + onset + comeup).</li>
+        <li><strong>▶ Start now</strong>: sets the start time to now, moving it to Running now immediately.</li>
+        <li><strong>✕</strong>: removes it (with confirmation). Tapping the row opens the edit-time sheet.</li>
+      </ul>
+      <p>When the start time arrives, the stopwatch moves to Running now on the next tick. The ELAPSED "since first dose" counter only counts stopwatches that have started.</p>
+      <p><strong>Warnings and scheduled doses.</strong> The interaction and redose checks (<code>computeDoseConflicts</code> in <code>hooks/use-interaction-guard.ts</code>) run whenever a dose is placed on the timeline:</p>
+      <ul>
+        <li><strong>Interaction window</strong>: each dose counts for interactions from its start until <code>interactionWindowEnd()</code> (<code>engine/curveEngine.ts</code>): the later of the end of its effect curve and time-to-peak + 3 half-lives (~88% cleared). Half-lives live in <code>halfLifeMs</code> on each substance in <code>constants/substanceDB.ts</code>, with a source comment per entry. Substances without one (alcohol, custom types) use the effect curve only.</li>
+        <li><strong>Pairs</strong>: two doses warn when their windows overlap. In practice whichever substance is taken first decides how long the pair keeps warning. The same rule applies to starting now, scheduling, and Start now. If the other substance's effects are over but it is still in its window, the dialog says so ("effects have ended, but it's likely still in your system for about Xh").</li>
+        <li><strong>Scheduling</strong> confirm button reads "Schedule anyway".</li>
+        <li><strong>Interaction badges</strong> in the substance lists also only count doses still inside their window.</li>
+        <li><strong>Auto-removal</strong>: finished doses are removed 48h after their effects end, and never before their interaction window closes.</li>
+        <li><strong>Redose</strong>: two doses of the same type closer together than its time-to-peak (onset + comeup), in either direction. The copy adapts: "your earlier dose still won't have peaked" when scheduling after another dose, or "you have another dose scheduled at HH:MM" when a later dose would land before this one peaks.</li>
+        <li>Retro-editing a running dose's start to another past time is not checked.</li>
+      </ul>
+
       <h4>+ FAB</h4>
       <p>A floating action button in the bottom-right corner, fixed in place regardless of scroll position, opens the <strong>Add Stopwatch</strong> bottom sheet. It lists all types (favorites first, then general, then Substances), may show colored <strong>interaction badges</strong> for known interactions with active stopwatches (see §4.5 for badge icons), and includes <strong>↗</strong> links to PsychonautWiki for substance types. Tap <strong>▶ Start</strong> to launch an instance. If the type is a substance with a Caution, Unsafe, or Dangerous interaction and Warning Popups are enabled, a blocking confirmation modal appears first.</p>
     </section>

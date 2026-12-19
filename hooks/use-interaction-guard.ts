@@ -1,55 +1,190 @@
 /**
  * useInteractionGuard
  *
- * Wraps startStopwatch with two independent checks, each with its own
- * warning UI. Both can apply at once — when they do, they're shown
- * sequentially rather than one suppressing the other, with the redose
- * warning taking precedence (shown first):
+ * Guards any action that puts a dose on the timeline (starting a timer now,
+ * scheduling one for later, or moving a scheduled one) with two independent
+ * checks, each with its own warning UI. Both can apply at once; when they do,
+ * they're shown sequentially, redose first:
  *
- * 1. Redose check — if the type being started already has an active instance
- *    that hasn't reached its peak phase yet (still in onset or comeup),
- *    surfaces RedoseWarningModal via `redosePendingType` / `redoseRemainingMs`.
- * 2. Interaction check — if the type being started is a substance and has
- *    interactions with currently active substances, surfaces
- *    InteractionWarningModal via `pendingType` / `warningPairs`.
+ * 1. Redose check: another instance of the same type is too close in time.
+ *    Either an earlier dose won't have peaked yet when this one starts, or a
+ *    later (scheduled) dose would start before this one peaks. Surfaces
+ *    RedoseWarningModal via `redosePendingType` / `redoseInfo`.
+ * 2. Interaction check: the type is a substance with interactions against
+ *    other tracked substances. Surfaces InteractionWarningModal via
+ *    `pendingType` / `warningPairs`. Two doses count as overlapping when
+ *    their interaction windows overlap: each window runs from the dose's
+ *    start to interactionWindowEnd() (later of curve end and peak + 3
+ *    half-lives). Same rule for starting now, scheduling and Start now.
+ *    So whichever substance is taken first decides how long the pair warns.
  *
  * If both apply: the redose warning shows first. Confirming it then reveals
- * the interaction warning (the timer is NOT started yet). Confirming that
- * finally starts the timer. Canceling either warning aborts the whole flow.
- * If only one applies, confirming it starts the timer directly.
+ * the interaction warning (the action is NOT run yet). Confirming that
+ * finally runs the action. Canceling either warning aborts the whole flow.
  *
- * handleStart returns true if a warning was triggered (timer NOT yet started),
- * false if the timer was started immediately (no warning needed).
- * Callers use the return value to decide whether to close a modal, etc.
+ * handleStart / guardDose return true if a warning was triggered (action
+ * held), false if the action ran immediately.
  *
- * onConfirm returns true once the timer has actually been started (the whole
- * chain is resolved), false if it just advanced to the next warning in the
- * chain. Callers that auto-close a wrapping sheet on confirm should only do
- * so when onConfirm returns true — closing early would unmount the chained
- * warning before the user sees it (see AddStopwatchModal).
+ * onConfirm returns true once the action has actually run (the whole chain
+ * is resolved), false if it just advanced to the next warning in the chain.
+ * Callers that auto-close a wrapping sheet on confirm should only do so when
+ * onConfirm returns true (see AddStopwatchModal).
  */
 
 import { useCallback, useState } from 'react';
 import { getActiveInteractions } from '@/constants/interactions';
-import { useStopwatch, effectiveElapsed } from '@/store/StopwatchContext';
+import { useStopwatch, effectiveElapsed, type AppState } from '@/store/StopwatchContext';
 import { type WarningPair } from '@/components/InteractionWarningModal';
-import { currentPhase, msUntilPeak } from '@/engine/curveEngine';
+import { interactionWindowEnd, totalDuration } from '@/engine/curveEngine';
 import type { StopwatchType } from '@/types/models';
 
+/** Details of the closest same-type dose that triggers a redose warning. */
+export interface RedoseConflict {
+  /**
+   * If the other dose is earlier: time from this dose's start until the other
+   * peaks. If later: how long before this dose's peak the other one starts.
+   */
+  remainingMs: number;
+  /** Effective start time (ms) of the conflicting dose. */
+  otherStart: number;
+  /** True when the conflicting dose starts after this one. */
+  otherIsLater: boolean;
+  /** Start time of the dose being checked (ms). */
+  startTime: number;
+  /** True when the dose being checked is in the future (scheduling). */
+  isScheduled: boolean;
+}
+
+export interface DoseConflicts {
+  interactionPairs: WarningPair[] | null;
+  redose: RedoseConflict | null;
+}
+
+/**
+ * Pure check: what would conflict if a dose of `typeId` started at
+ * `startTime`? `excludeId` skips the stopwatch being rescheduled.
+ */
+export function computeDoseConflicts(
+  state: AppState,
+  typeId: string,
+  startTime: number,
+  now: number,
+  excludeId?: string,
+): DoseConflicts {
+  const type = state.types.find(t => t.id === typeId);
+  if (!type) return { interactionPairs: null, redose: null };
+
+  const isScheduled = startTime > now;
+  const newWindowEnd = interactionWindowEnd(type, startTime);
+  const others = state.activeStopwatches
+    .filter(sw => sw.id !== excludeId)
+    .flatMap(sw => {
+      const t = state.types.find(tp => tp.id === sw.typeId);
+      if (!t) return [];
+      const start = now - effectiveElapsed(sw, now);
+      return [{
+        sw, type: t, start,
+        effectEnd: start + totalDuration(t),
+        windowEnd: interactionWindowEnd(t, start),
+      }];
+    });
+
+  // ── Interactions ──────────────────────────────────────────────────────
+  let interactionPairs: WarningPair[] | null = null;
+  if (type.isSubstance && state.showInteractionWarnings) {
+    const overlapping = others
+      .filter(o => o.type.isSubstance && o.type.id !== typeId)
+      .filter(o => startTime < o.windowEnd && o.start < newWindowEnd);
+    const relevantIds = [...new Set(overlapping.map(o => o.type.id))];
+
+    // Per other type: if every overlapping dose's effects are already over
+    // by the new start time, it only overlaps through its residual window.
+    // Record how much of that window is left so the dialog can say so.
+    const residualMs = new Map<string, number>();
+    for (const id of relevantIds) {
+      const doses = overlapping.filter(o => o.type.id === id);
+      if (doses.every(o => o.effectEnd <= startTime)) {
+        residualMs.set(id, Math.max(...doses.map(o => o.windowEnd - startTime)));
+      }
+    }
+
+    if (relevantIds.length > 0) {
+      const rawPairs = getActiveInteractions([typeId, ...relevantIds])
+        .filter(p => p.idA === typeId || p.idB === typeId)
+        .filter(p => !p.interaction.status.startsWith('Low Risk'));
+
+      if (rawPairs.length > 0) {
+        const seen = new Set<string>();
+        const pairs: WarningPair[] = [];
+        for (const p of rawPairs) {
+          const key = [p.idA, p.idB].sort().join('+');
+          if (!seen.has(key)) {
+            seen.add(key);
+            const otherId = p.idA === typeId ? p.idB : p.idA;
+            const lingerMs = residualMs.get(otherId);
+            pairs.push({
+              nameA: state.types.find(t => t.id === p.idA)?.name ?? p.idA,
+              nameB: state.types.find(t => t.id === p.idB)?.name ?? p.idB,
+              interaction: p.interaction,
+              residual: lingerMs !== undefined
+                ? { name: state.types.find(t => t.id === otherId)?.name ?? otherId, msLeft: lingerMs }
+                : undefined,
+            });
+          }
+        }
+        interactionPairs = pairs;
+      }
+    }
+  }
+
+  // ── Redose ────────────────────────────────────────────────────────────
+  // Two doses of the same type closer together than time-to-peak. Applies
+  // to any type, not just substances.
+  let redose: RedoseConflict | null = null;
+  if (state.showRedoseWarnings) {
+    const toPeak = type.onsetDuration + type.comeupDuration;
+    let closestGap = Infinity;
+    for (const o of others) {
+      if (o.type.id !== typeId) continue;
+      const gap = Math.abs(startTime - o.start);
+      if (gap >= toPeak || gap >= closestGap) continue;
+      closestGap = gap;
+      redose = {
+        remainingMs: toPeak - gap,
+        otherStart: o.start,
+        otherIsLater: o.start > startTime,
+        startTime,
+        isScheduled,
+      };
+    }
+  }
+
+  return { interactionPairs, redose };
+}
+
 interface GuardResult {
-  /** Returns true if a warning was shown (timer held), false if started directly. */
+  /** Start a new timer now. Returns true if a warning was shown (held). */
   handleStart: (typeId: string) => boolean;
+  /** Start a new timer at `startTime` (past or future). Returns true if held. */
+  handleStartAt: (typeId: string, startTime: number) => boolean;
+  /**
+   * Generic guard: check a dose of `typeId` at `startTime` (skipping
+   * `excludeId`), then run `action` immediately or after confirmation.
+   * Returns true if a warning was shown (action held).
+   */
+  guardDose: (typeId: string, startTime: number, excludeId: string | undefined, action: () => void) => boolean;
   // Interaction warning (InteractionWarningModal)
   pendingType: StopwatchType | null;
   warningPairs: WarningPair[];
   // Redose warning (RedoseWarningModal)
   redosePendingType: StopwatchType | null;
   redoseRemainingMs: number;
+  redoseInfo: RedoseConflict | null;
+  /** True while the held action schedules a dose in the future. */
+  isScheduling: boolean;
   /**
-   * Call when user confirms "Start anyway" / "Redose anyway".
-   * Returns true if the timer was started (flow fully resolved), false if a
-   * chained warning (e.g. the interaction warning after a redose warning) is
-   * now pending and the timer has NOT started yet.
+   * Call when user confirms. Returns true if the action ran (flow fully
+   * resolved), false if a chained warning is now pending.
    */
   onConfirm: () => boolean;
   /** Call when user cancels the warning. Aborts the entire chain. */
@@ -62,124 +197,86 @@ export function useInteractionGuard(): GuardResult {
   const [pendingType, setPendingType]     = useState<StopwatchType | null>(null);
   const [warningPairs, setWarningPairs]   = useState<WarningPair[]>([]);
   const [redosePendingType, setRedosePendingType] = useState<StopwatchType | null>(null);
-  const [redoseRemainingMs, setRedoseRemainingMs] = useState(0);
+  const [redoseInfo, setRedoseInfo] = useState<RedoseConflict | null>(null);
   // Interaction pairs computed alongside a redose warning, held until the
-  // redose warning is confirmed — redose takes precedence in display order.
+  // redose warning is confirmed (redose takes precedence in display order).
   const [deferredPairs, setDeferredPairs] = useState<WarningPair[] | null>(null);
+  // The action to run once every warning is confirmed. Wrapped in an object
+  // so useState doesn't treat the function as an updater.
+  const [pendingAction, setPendingAction] = useState<{ run: () => void } | null>(null);
+  const [isScheduling, setIsScheduling] = useState(false);
 
-  const handleStart = useCallback((typeId: string): boolean => {
+  const guardDose = useCallback((
+    typeId: string,
+    startTime: number,
+    excludeId: string | undefined,
+    action: () => void,
+  ): boolean => {
     const type = state.types.find(t => t.id === typeId);
     if (!type) return false;
+    const now = Date.now();
+    const { interactionPairs, redose } = computeDoseConflicts(state, typeId, startTime, now, excludeId);
 
-    // Compute interaction pairs up front regardless of the redose check below,
-    // so neither check suppresses the other — just whichever fires displays first.
-    let interactionPairs: WarningPair[] | null = null;
-    if (type.isSubstance && state.showInteractionWarnings) {
-      // Deduplicate and exclude the type being started (matches plan.tsx logic)
-      const activeSubstanceIds = [
-        ...new Set(
-          state.activeStopwatches
-            .map(sw => state.types.find(t => t.id === sw.typeId))
-            .filter((t): t is StopwatchType => !!t?.isSubstance)
-            .map(t => t.id)
-            .filter(id => id !== typeId),
-        ),
-      ];
-
-      if (activeSubstanceIds.length > 0) {
-        const rawPairs = getActiveInteractions([typeId, ...activeSubstanceIds])
-          .filter(p => p.idA === typeId || p.idB === typeId)
-          .filter(p => !p.interaction.status.startsWith('Low Risk'));
-
-        if (rawPairs.length > 0) {
-          // Deduplicate pairs by canonical key (belt-and-suspenders)
-          const seen = new Set<string>();
-          const pairs: WarningPair[] = [];
-          for (const p of rawPairs) {
-            const key = [p.idA, p.idB].sort().join('+');
-            if (!seen.has(key)) {
-              seen.add(key);
-              pairs.push({
-                nameA: state.types.find(t => t.id === p.idA)?.name ?? p.idA,
-                nameB: state.types.find(t => t.id === p.idB)?.name ?? p.idB,
-                interaction: p.interaction,
-              });
-            }
-          }
-          interactionPairs = pairs;
-        }
-      }
+    if (!redose && !interactionPairs) {
+      action();
+      return false;
     }
 
-    // Redose check — applies to any type (not just substances): warn if an
-    // active instance of this exact type hasn't reached peak yet. Takes
-    // display precedence — if it fires, the interaction warning (if any) is
-    // deferred until this one is confirmed, rather than being dropped.
-    if (state.showRedoseWarnings) {
-      const now = Date.now();
-      let soonestToPeak: number | null = null;
-      for (const sw of state.activeStopwatches) {
-        if (sw.typeId !== typeId) continue;
-        const elapsed = effectiveElapsed(sw, now);
-        const phase = currentPhase(type, elapsed);
-        if (phase !== 'onset' && phase !== 'comeup') continue;
-        const remaining = msUntilPeak(type, elapsed);
-        if (soonestToPeak === null || remaining < soonestToPeak) soonestToPeak = remaining;
-      }
-      if (soonestToPeak !== null) {
-        setRedosePendingType(type);
-        setRedoseRemainingMs(soonestToPeak);
-        setDeferredPairs(interactionPairs);
-        return true; // warning shown — caller should NOT close its modal yet
-      }
-    }
-
-    if (interactionPairs) {
+    setPendingAction({ run: action });
+    setIsScheduling(startTime > now);
+    if (redose) {
+      setRedosePendingType(type);
+      setRedoseInfo(redose);
+      setDeferredPairs(interactionPairs);
+    } else {
       setPendingType(type);
-      setWarningPairs(interactionPairs);
-      return true; // warning shown — caller should NOT close its modal yet
-    }
-
-    startStopwatch(typeId);
-    return false; // started directly — caller may close its modal
-  }, [state, startStopwatch]);
-
-  const onConfirm = useCallback((): boolean => {
-    if (redosePendingType) {
-      const type = redosePendingType;
-      setRedosePendingType(null);
-      setRedoseRemainingMs(0);
-      if (deferredPairs) {
-        // Chain into the interaction warning instead of starting yet.
-        setPendingType(type);
-        setWarningPairs(deferredPairs);
-        setDeferredPairs(null);
-        return false;
-      }
-      startStopwatch(type.id);
-      return true;
-    }
-    if (pendingType) {
-      startStopwatch(pendingType.id);
-      setPendingType(null);
-      setWarningPairs([]);
-      return true;
+      setWarningPairs(interactionPairs ?? []);
     }
     return true;
-  }, [pendingType, redosePendingType, deferredPairs, startStopwatch]);
+  }, [state]);
 
-  const onCancel = useCallback(() => {
+  const handleStart = useCallback(
+    (typeId: string) => guardDose(typeId, Date.now(), undefined, () => startStopwatch(typeId)),
+    [guardDose, startStopwatch],
+  );
+
+  const handleStartAt = useCallback(
+    (typeId: string, startTime: number) =>
+      guardDose(typeId, startTime, undefined, () => startStopwatch(typeId, undefined, startTime)),
+    [guardDose, startStopwatch],
+  );
+
+  const reset = useCallback(() => {
     setPendingType(null);
     setWarningPairs([]);
     setRedosePendingType(null);
-    setRedoseRemainingMs(0);
+    setRedoseInfo(null);
     setDeferredPairs(null);
+    setPendingAction(null);
+    setIsScheduling(false);
   }, []);
 
+  const onConfirm = useCallback((): boolean => {
+    if (redosePendingType && deferredPairs) {
+      // Chain into the interaction warning instead of running yet.
+      const type = redosePendingType;
+      setRedosePendingType(null);
+      setRedoseInfo(null);
+      setPendingType(type);
+      setWarningPairs(deferredPairs);
+      setDeferredPairs(null);
+      return false;
+    }
+    pendingAction?.run();
+    reset();
+    return true;
+  }, [redosePendingType, deferredPairs, pendingAction, reset]);
+
   return {
-    handleStart,
+    handleStart, handleStartAt, guardDose,
     pendingType, warningPairs,
-    redosePendingType, redoseRemainingMs,
-    onConfirm, onCancel,
+    redosePendingType, redoseRemainingMs: redoseInfo?.remainingMs ?? 0, redoseInfo,
+    isScheduling,
+    onConfirm, onCancel: reset,
   };
 }

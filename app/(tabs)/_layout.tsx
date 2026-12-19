@@ -7,6 +7,7 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTourTarget } from '@/store/tourTargets';
+import { SimpleModePrompt } from '@/components/SimpleMode';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
@@ -21,6 +22,7 @@ export default function TabLayout() {
   const settingsTabRef = useTourTarget('tab.settings');
 
   return (
+    <View style={{ flex: 1 }}>
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: isDark ? '#4ECDC4' : Colors[colorScheme].tint,
@@ -81,5 +83,8 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
+    {/* Post-dose "Switch to Simple mode?" suggestion, over every tab */}
+    <SimpleModePrompt />
+    </View>
   );
 }

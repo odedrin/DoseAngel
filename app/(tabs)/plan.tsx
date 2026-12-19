@@ -28,6 +28,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { SimpleModeBanner } from '@/components/SimpleMode';
 
 const TICK_MS = 2_000;
 
@@ -433,6 +434,7 @@ export default function PlanScreen() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: bgColor }]}>
+      <SimpleModeBanner />
 
       {/* Screen headline */}
       <View style={styles.headline}>

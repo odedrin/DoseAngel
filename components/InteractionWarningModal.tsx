@@ -18,6 +18,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { formatDuration } from '@/engine/curveEngine';
 import {
   INTERACTION_COLOR,
   INTERACTION_SEVERITY,
@@ -29,6 +30,11 @@ export interface WarningPair {
   nameA: string;
   nameB: string;
   interaction: Interaction;
+  /**
+   * Set when the other substance's effects are already over but it is still
+   * within its interaction window (still in the body).
+   */
+  residual?: { name: string; msLeft: number };
 }
 
 interface Props {
@@ -84,6 +90,12 @@ function PairRow({ pair, isDark }: { pair: WarningPair; isDark: boolean }) {
         </View>
         <Text style={[styles.chevron, { color: noteColor }]}>{expanded ? '▲' : '▼'}</Text>
       </View>
+
+      {pair.residual && (
+        <Text style={[styles.residualText, { color: noteColor }]}>
+          {`${pair.residual.name} effects have ended, but it's likely still in your system for about ${formatDuration(pair.residual.msLeft)}.`}
+        </Text>
+      )}
 
       {expanded && (
         <View style={[styles.noteBox, { backgroundColor: noteBg }]}>
@@ -180,6 +192,7 @@ export function InteractionWarningModal({
 }
 
 const styles = StyleSheet.create({
+  residualText: { fontSize: 13, lineHeight: 18, marginTop: 6 },
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.55)',

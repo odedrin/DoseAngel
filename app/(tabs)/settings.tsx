@@ -19,6 +19,7 @@ import { DisclosureModal } from '@/components/DisclosureModal';
 import { TypesSection } from '@/components/TypesSection';
 import { useTour } from '@/store/TourContext';
 import { useTourTarget } from '@/store/tourTargets';
+import { SimpleModeBanner, confirmExitSimpleMode } from '@/components/SimpleMode';
 
 const SCHEME_OPTIONS: { label: string; value: ColorSchemePreference }[] = [
   { label: 'System', value: 'system' },
@@ -29,7 +30,7 @@ const SCHEME_OPTIONS: { label: string; value: ColorSchemePreference }[] = [
 export default function SettingsScreen() {
   const colorScheme = useColorScheme() ?? 'light';
   const isDark = colorScheme === 'dark';
-  const { state, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, setPlanOverlayMode } = useStopwatch();
+  const { state, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, setPlanOverlayMode, setSimpleMode } = useStopwatch();
   const { colorSchemePreference, setColorScheme } = useColorSchemePreference();
   const [disclosureVisible, setDisclosureVisible] = useState(false);
   const [typesExpanded, setTypesExpanded] = useState(false);
@@ -66,6 +67,29 @@ export default function SettingsScreen() {
   blocks.push(
     <View key="header" style={styles.header}>
       <Text style={[styles.screenTitle, { color: subColor }]}>SETTINGS</Text>
+    </View>,
+  );
+
+  // Simple mode (also toggled from the Live headline pill and the banner)
+  blocks.push(
+    <View key="simple-mode">
+      <Text style={[styles.groupLabel, { color: subColor }]}>Simple Mode</Text>
+      <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <View style={[styles.row, { borderBottomWidth: 0 }]}>
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: textColor }]}>Simple mode</Text>
+            <Text style={[styles.rowSub, { color: subColor }]}>
+              Bigger buttons and fewer options, for when you{"'"}re under the influence. You can also turn it on from the Live screen.
+            </Text>
+          </View>
+          <Switch
+            value={state.simpleMode}
+            onValueChange={on => (on ? setSimpleMode(true) : confirmExitSimpleMode(() => setSimpleMode(false)))}
+            trackColor={{ false: isDark ? '#3a3a3c' : '#E5E5EA', true: '#30D158' }}
+            thumbColor="#fff"
+          />
+        </View>
+      </View>
     </View>,
   );
 
@@ -348,6 +372,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: bgColor }]}>
+      <SimpleModeBanner />
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.scroll}

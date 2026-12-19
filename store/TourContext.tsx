@@ -38,7 +38,7 @@ export const TOUR_STEPS: TourStep[] = [
     tab: 'explore',
     targetId: 'live.fab',
     title: 'Track a dose',
-    body: 'Tap + whenever you take a dose. It starts timing immediately, and you can adjust the exact time afterward if you log it a little late.',
+    body: 'Tap + whenever you take a dose and pick what you took. Then start it now, or pick another time: earlier if you are logging it late, or later to schedule it. In Simple mode it just starts right away.',
   },
   {
     id: 'live-favorite',

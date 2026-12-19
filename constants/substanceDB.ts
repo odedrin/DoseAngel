@@ -14,6 +14,7 @@
 import type { StopwatchType } from '@/types/models';
 
 const MIN = 60_000; // 1 minute in ms
+const HOUR = 60 * MIN;
 
 export const SUBSTANCE_TYPES: StopwatchType[] = [
   // ─── Empathogens ───────────────────────────────────────────────────────────
@@ -32,6 +33,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'easeOut',
     comeupShape: 'sigmoid',
     offsetShape: 'easeIn',
+    // Half-life: max of reported range 4.6–16 h (mean 8.7 h); (R)-MDMA alone up to 24 h. Wikipedia/MDMA citing Kolbrich 2008
+    halfLifeMs: 16 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -49,6 +52,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'easeOut',
     comeupShape: 'sigmoid',
     offsetShape: 'easeIn',
+    // Half-life: max of 10.5–12.5 h measured for MDA formed from MDMA (Kolbrich 2008, PMC2663855); Baggott 2019 found MDA PK similar to MDMA
+    halfLifeMs: 12.5 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -69,6 +74,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'easeOut',
     comeupShape: 'sigmoid',
     offsetShape: 'easeIn',
+    // Half-life: max of 2.5–8.25 h across studies (systematic review of psychedelic PK); Dolder 2015 (PMC4772267): 3.6 h, then slower terminal phase 8.9 h
+    halfLifeMs: 8.25 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -86,6 +93,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'easeOut',
     comeupShape: 'sigmoid',
     offsetShape: 'easeIn',
+    // Half-life: psilocin max of 1.8–3 h (systematic review of psychedelic PK)
+    halfLifeMs: 3 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -103,6 +112,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'easeOut',
     comeupShape: 'sigmoid',
     offsetShape: 'easeIn',
+    // Half-life: 2.48 ± 3.20 h, mean + 1 SD used (Papaseit 2018, Front Pharmacol 9:206; n=16, oral fluid)
+    halfLifeMs: 5.7 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -120,6 +131,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'easeOut',
     comeupShape: 'sigmoid',
     offsetShape: 'easeIn',
+    // Half-life: max of 3.5–3.7 h (Ley 2023, Neuropsychopharmacology; Klaiber 2024)
+    halfLifeMs: 3.7 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -137,6 +150,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'linear',
     comeupShape: 'easeOut',
     offsetShape: 'easeIn',
+    // Half-life: max of 4.8–19 min (van der Heijden 2025, Clin Pharmacokinet 64:215; IV data, no smoked data)
+    halfLifeMs: 19 * MIN,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -157,6 +172,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'linear',
     comeupShape: 'easeOut',
     offsetShape: 'easeIn',
+    // Half-life: max of 2–3 h terminal half-life
+    halfLifeMs: 3 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -177,6 +194,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'easeOut',
     comeupShape: 'easeOut',
     offsetShape: 'linear',
+    // No halfLifeMs: ethanol clears at a roughly constant rate (zero-order),
+    // about one standard drink per hour, so the effect curve is the window.
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -194,6 +213,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'easeOut',
     comeupShape: 'sigmoid',
     offsetShape: 'easeIn',
+    // Half-life: max of 30–60 min; ~29% longer with ethanol (Thai 2007, PMC2766839)
+    halfLifeMs: 1 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -214,6 +235,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'linear',
     comeupShape: 'easeOut',
     offsetShape: 'easeIn',
+    // Half-life: max of 45–90 min. With alcohol forms cocaethylene (t½ ~2.4 h), covered by alcohol pairing
+    halfLifeMs: 1.5 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -231,6 +254,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'easeOut',
     comeupShape: 'sigmoid',
     offsetShape: 'easeIn',
+    // Half-life: max of 4.3–15 h measured in healthy adults (PMC5594082); typical 9–11 h. Can reach 34 h with alkaline urine (not used)
+    halfLifeMs: 15 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -248,6 +273,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'easeOut',
     comeupShape: 'easeOut',
     offsetShape: 'linear',
+    // Half-life: max of 1.5–9.5 h in healthy adults (NBK223808); longer in pregnancy / liver disease (not used)
+    halfLifeMs: 9.5 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -265,6 +292,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'linear',
     comeupShape: 'easeOut',
     offsetShape: 'linear',
+    // Half-life: average ~2 h; no range found (PMC3262366)
+    halfLifeMs: 2 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -282,6 +311,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'easeOut',
     comeupShape: 'sigmoid',
     offsetShape: 'easeIn',
+    // Half-life: human t½ unknown (0.8 h in pigs); mephedrone max (2.2 h) used as proxy
+    halfLifeMs: 2.2 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -299,6 +330,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'easeOut',
     comeupShape: 'sigmoid',
     offsetShape: 'easeIn',
+    // Half-life: max of reported 1.6–2.2 h (Papaseit 2016, NPP 41:2704; Olesti 2017)
+    halfLifeMs: 2.2 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -319,6 +352,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'linear',
     comeupShape: 'easeOut',
     offsetShape: 'easeIn',
+    // Half-life: THC max of ~2.5–3.3 h over first 8 h (Toennes 2010 and others); slow terminal phase (~21 h, from fat) not used
+    halfLifeMs: 3.3 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
@@ -336,6 +371,8 @@ export const SUBSTANCE_TYPES: StopwatchType[] = [
     onsetShape: 'easeOut',
     comeupShape: 'sigmoid',
     offsetShape: 'easeIn',
+    // Half-life: THC max of ~2.5–3.3 h; 11-OH-THC also active; slow terminal phase not used
+    halfLifeMs: 3.3 * HOUR,
     isBuiltIn: true,
     isSubstance: true,
   },
