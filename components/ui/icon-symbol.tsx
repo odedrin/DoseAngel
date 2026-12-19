@@ -3,7 +3,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { SFSymbol, SymbolWeight } from 'expo-symbols';
 import { ComponentProps } from 'react';
-import { OpaqueColorValue, type StyleProp, type TextStyle } from 'react-native';
+import { type ColorValue, type StyleProp, type TextStyle } from 'react-native';
 
 // expo-symbols' SymbolViewProps['name'] now also accepts a per-platform
     // { ios?, android?, web? } object (not just a plain symbol name), which
@@ -43,9 +43,12 @@ export function IconSymbol({
 }: {
   name: IconSymbolName;
   size?: number;
-  color: string | OpaqueColorValue;
+  color: ColorValue;
   style?: StyleProp<TextStyle>;
   weight?: SymbolWeight;
 }) {
-  return <MaterialIcons color={color} size={size} name={MAPPING[name]} style={style} />;
+  // RN 0.88's ColorValue also admits null and processed-color numbers;
+  // MaterialIcons takes neither, so narrow to what it accepts.
+  const iconColor = color == null || typeof color === 'number' ? undefined : color;
+  return <MaterialIcons color={iconColor} size={size} name={MAPPING[name]} style={style} />;
 }

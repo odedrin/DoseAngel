@@ -37,7 +37,7 @@ export default function SettingsScreen() {
 
   // Onboarding tour target — see store/TourContext.tsx for the step copy.
   const harmReductionTourRef = useTourTarget('settings.harmReduction');
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   // Tab screens stay mounted, so this ScrollView can still be scrolled down
   // from an earlier visit when the tour lands here, leaving the spotlighted

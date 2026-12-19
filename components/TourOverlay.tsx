@@ -87,7 +87,7 @@ function measureTarget(
   applyStatusBarOffset: boolean = true,
 ) {
   const ref = getTourTargetRef(targetId);
-  const view = ref?.current as RNView | null | undefined;
+  const view = ref?.current as React.ComponentRef<typeof RNView> | null | undefined;
   const toRect = (x: number, y: number, width: number, height: number): Rect =>
     applyStatusBarOffset ? toModalRect(x, y, width, height) : { x, y, width, height };
 

@@ -25,7 +25,7 @@ export function DraggableList<T>({ data, keyExtractor, renderItem, onReorder, on
 
   const layouts        = useRef<Layout[]>([]);
   const containerPageY = useRef(0);
-  const containerRef   = useRef<View>(null);
+  const containerRef   = useRef<React.ComponentRef<typeof View>>(null);
 
   // One shift-animation per slot — grow array as needed, never shrink (avoids hook-order issues).
   // The dragged slot's animation is driven directly via setValue (no spring), so there is no

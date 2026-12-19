@@ -136,7 +136,7 @@ export default function CheckComboScreen() {
   // that means picking the second substance can leave the explanation
   // off-screen below the fold. Auto-scroll to reveal it the moment it
   // appears, rather than making the user scroll to read their own result.
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const pendingScrollRef = useRef(false);
   useEffect(() => {
     if (selected.length === 2) pendingScrollRef.current = true;

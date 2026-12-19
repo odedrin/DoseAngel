@@ -90,7 +90,7 @@ function WheelPicker({
   selectedFontSize = 34,
   otherFontSize = 22,
 }: WheelPickerProps) {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const n         = items.length;
 
   function extIdx(logicalIdx: number): number {
@@ -294,7 +294,7 @@ export const ClockPicker = forwardRef<ClockPickerHandle, ClockPickerProps>(funct
   // So typing 1·4·3·0 builds 14:30.
   const [hhmmEditing, setHhmmEditing] = useState(false);
   const [digits, setDigits]           = useState<[string, string, string, string]>(['0', '0', '0', '0']);
-  const hiddenInputRef                = useRef<TextInput>(null);
+  const hiddenInputRef                = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   function startHhmmEdit() {
     setDigits([
@@ -485,7 +485,7 @@ export const DurationPicker = forwardRef<DurationPickerHandle, DurationPickerPro
   // ── HHMM keyboard editing — same barrel-digit pattern as ClockPicker ────
   const [editing, setEditing] = useState(false);
   const [digits, setDigits]   = useState<[string, string, string, string]>(['0', '0', '0', '0']);
-  const hiddenInputRef        = useRef<TextInput>(null);
+  const hiddenInputRef        = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   function startEdit() {
     setDigits([
