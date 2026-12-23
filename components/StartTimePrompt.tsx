@@ -38,6 +38,8 @@ interface Props {
    * downstream curve and warning, so it is worth one extra tap.
    */
   scheduledFor?: number | null;
+  /** The scheduled dose being confirmed, so the graph doesn't count it twice. */
+  excludeId?: string;
   isDark: boolean;
   onStartNow: () => void;
   /** Start at an absolute time (ms), past or future. */
@@ -47,7 +49,7 @@ interface Props {
   modal?: boolean;
 }
 
-export function StartTimePrompt({ type, scheduledFor, isDark, onStartNow, onStartAt, onCancel, modal = true }: Props) {
+export function StartTimePrompt({ type, scheduledFor, excludeId, isDark, onStartNow, onStartAt, onCancel, modal = true }: Props) {
   const [picking, setPicking]     = useState(false);
   const [pickedMs, setPickedMs]   = useState(Date.now);
   const [now, setNow]             = useState(Date.now);
@@ -149,6 +151,7 @@ export function StartTimePrompt({ type, scheduledFor, isDark, onStartNow, onStar
                 now={now}
                 isDark={isDark}
                 notTakenYet={!isConfirming}
+                excludeId={excludeId}
               />
             </ScrollView>
             <View style={styles.row}>

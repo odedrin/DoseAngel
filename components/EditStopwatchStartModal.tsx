@@ -86,6 +86,7 @@ export function EditStopwatchStartModal({
                 now={currentTime}
                 isDark={isDark}
                 notTakenYet={!!stopwatch.scheduled}
+                excludeId={stopwatch.id}
               />
             )}
           </ScrollView>

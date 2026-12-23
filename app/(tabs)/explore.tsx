@@ -740,6 +740,7 @@ export default function LiveGraphScreen() {
           <StartTimePrompt
             type={tp}
             scheduledFor={sw.startTime + (sw.totalPausedMs ?? 0)}
+            excludeId={sw.id}
             isDark={isDark}
             onStartNow={() => confirmAt(Date.now())}
             onStartAt={confirmAt}

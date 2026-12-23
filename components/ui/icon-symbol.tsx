@@ -29,6 +29,8 @@ const MAPPING = {
   'exclamationmark.triangle.fill': 'warning',
   'book.fill': 'menu-book',
   'magnifyingglass': 'search',
+  'plus.magnifyingglass': 'zoom-in',
+  'minus.magnifyingglass': 'zoom-out',
   'eye': 'visibility',
   'eye.slash': 'visibility-off',
 } as const satisfies IconMapping;
