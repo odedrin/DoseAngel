@@ -27,6 +27,8 @@ import { useTour } from '@/store/TourContext';
 import type { ActiveStopwatch, Plan } from '@/types/models';
 import { formatOffset } from '@/utils/formatOffset';
 import { formatClock } from '@/utils/formatClock';
+import { DoseDetail } from '@/components/DoseDetail';
+import { StartTimePrompt } from '@/components/StartTimePrompt';
 import { InteractionWarningModal } from '@/components/InteractionWarningModal';
 import { RedoseWarningModal } from '@/components/RedoseWarningModal';
 import { useInteractionGuard } from '@/hooks/use-interaction-guard';
@@ -75,6 +77,17 @@ export default function LiveGraphScreen() {
 
   // Edit modal state
   const [editingId, setEditingId] = useState<string | null>(null);
+
+  // Inline detail — one row open at a time, so the screen never grows by
+  // more than one detail block and the graph stays in view.
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const toggleExpanded = useCallback((id: string) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setExpandedId(prev => (prev === id ? null : id));
+  }, []);
+
+  // Dose awaiting the "when did you take it?" choice.
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
   // Add stopwatch modal state
   const [addVisible, setAddVisible] = useState(false);
@@ -466,16 +479,24 @@ export default function LiveGraphScreen() {
               const comeupW = type.comeupDuration / total;
               const peakW   = type.peakDuration   / total;
 
+              const isExpanded = expandedId === sw.id && !isSelectMode;
+
               return (
-                <TouchableOpacity
+                <View
                   key={sw.id}
                   style={[
-                    styles.legendRow,
+                    styles.rowWrap,
                     { borderBottomColor: cardBorder },
                     isSelected && { backgroundColor: isDark ? '#1C2B2B' : '#E8F8F7' },
+                  ]}
+                >
+                <TouchableOpacity
+                  style={[
+                    styles.legendRow,
+                    styles.legendRowInner,
                     !isSelectMode && isHiddenFromGraph && styles.legendRowHidden,
                   ]}
-                  onPress={isDemo ? undefined : (isSelectMode ? () => handleRowPress(sw.id) : () => toggleGraphVisibility(sw.id))}
+                  onPress={isDemo ? undefined : (isSelectMode ? () => handleRowPress(sw.id) : () => toggleExpanded(sw.id))}
                   onLongPress={isDemo ? undefined : () => handleLongPress(sw.id)}
                   activeOpacity={0.6}
                 >
@@ -520,24 +541,35 @@ export default function LiveGraphScreen() {
                       {isSelected && <Text style={styles.checkmark}>✓</Text>}
                     </View>
                   ) : (
-                    <View style={styles.rowActions}>
-                      <TouchableOpacity
-                        style={[styles.actionBtn, { borderColor: cardBorder }]}
-                        onPress={isDemo ? undefined : () => setEditingId(sw.id)}
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      >
-                        <Text style={[styles.actionBtnText, { color: subColor }]}>✎</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.actionBtn, { borderColor: cardBorder }]}
-                        onPress={isDemo ? undefined : () => handleStop(sw.id)}
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      >
-                        <Text style={[styles.actionBtnText, { color: '#FF6B6B' }]}>✕</Text>
-                      </TouchableOpacity>
-                    </View>
+                    /* One large target. Edit and Remove live in the detail
+                       below, since they are far less frequent than hiding. */
+                    <TouchableOpacity
+                      style={[styles.eyeBtn, { borderColor: cardBorder }]}
+                      onPress={isDemo ? undefined : () => toggleGraphVisibility(sw.id)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={isHiddenFromGraph ? 'Show on graph' : 'Hide from graph'}
+                    >
+                      <Text style={[styles.eyeText, isHiddenFromGraph && styles.eyeTextOff]}>👁</Text>
+                    </TouchableOpacity>
                   )}
                 </TouchableOpacity>
+
+                {isExpanded && (
+                  <View style={styles.detailWrap}>
+                    <DoseDetail
+                      stopwatch={sw}
+                      type={type}
+                      allStopwatches={state.activeStopwatches}
+                      allTypes={state.types}
+                      now={now}
+                      isDark={isDark}
+                      onEditTime={() => setEditingId(sw.id)}
+                      onRemove={() => handleStop(sw.id)}
+                    />
+                  </View>
+                )}
+                </View>
               );
             })
           )}
@@ -572,11 +604,14 @@ export default function LiveGraphScreen() {
                 const isOverdue = startAt <= now;
                 const eta = formatOffset(Math.abs(startAt - now)).replace(/^\+/, '');
 
+                const isExpanded = expandedId === sw.id;
+                const isHiddenFromGraph = hiddenGraphIds.has(sw.id);
+
                 return (
+                  <View key={sw.id}>
                   <TouchableOpacity
-                    key={sw.id}
-                    style={styles.schedRow}
-                    onPress={() => setEditingId(sw.id)}
+                    style={[styles.schedRow, isHiddenFromGraph && styles.legendRowHidden]}
+                    onPress={() => toggleExpanded(sw.id)}
                     activeOpacity={0.6}
                   >
                     {/* Time column */}
@@ -611,13 +646,13 @@ export default function LiveGraphScreen() {
                       <TouchableOpacity
                         style={[styles.startNowBtn, { borderColor: type.color }]}
                         onPress={() => {
-                          // Overdue: the likely intent is "yes, I took it then",
-                          // so confirm at the time it was scheduled for. Still
-                          // upcoming: the user is taking it now.
-                          const takenAt = isOverdue ? startAt : Date.now();
-                          startNowGuard.guardDose(
-                            type.id, takenAt, sw.id,
-                            () => confirmStopwatch(sw.id, takenAt),
+                          // Overdue: only the user knows whether they took it
+                          // at the planned time or are taking it now, and the
+                          // gap shifts every downstream curve, so ask.
+                          if (isOverdue) setConfirmingId(sw.id);
+                          else startNowGuard.guardDose(
+                            type.id, Date.now(), sw.id,
+                            () => confirmStopwatch(sw.id, Date.now()),
                           );
                         }}
                         hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
@@ -627,14 +662,32 @@ export default function LiveGraphScreen() {
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        style={[styles.actionBtn, { borderColor: cardBorder }]}
-                        onPress={() => handleStop(sw.id)}
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        style={[styles.eyeBtn, { borderColor: cardBorder }]}
+                        onPress={() => toggleGraphVisibility(sw.id)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={isHiddenFromGraph ? 'Show on graph' : 'Hide from graph'}
                       >
-                        <Text style={[styles.actionBtnText, { color: '#FF6B6B' }]}>✕</Text>
+                        <Text style={[styles.eyeText, isHiddenFromGraph && styles.eyeTextOff]}>👁</Text>
                       </TouchableOpacity>
                     </View>
                   </TouchableOpacity>
+
+                  {isExpanded && (
+                    <View style={styles.detailWrap}>
+                      <DoseDetail
+                        stopwatch={sw}
+                        type={type}
+                        allStopwatches={state.activeStopwatches}
+                        allTypes={state.types}
+                        now={now}
+                        isDark={isDark}
+                        onEditTime={() => setEditingId(sw.id)}
+                        onRemove={() => handleStop(sw.id)}
+                      />
+                    </View>
+                  )}
+                  </View>
                 );
               })}
             </View>
@@ -660,9 +713,30 @@ export default function LiveGraphScreen() {
         type={editingType}
         currentTime={now}
         isDark={isDark}
-        onSave={(id, newStartTime) => updateStopwatchStartTime(id, newStartTime)}
+        onSave={(id, newStartTime, keepScheduled) => updateStopwatchStartTime(id, newStartTime, keepScheduled)}
         onClose={() => setEditingId(null)}
       />
+
+      {/* "When did you take it?" for an overdue scheduled dose */}
+      {(() => {
+        const sw = confirmingId ? state.activeStopwatches.find(x => x.id === confirmingId) : null;
+        const tp = sw ? state.types.find(t => t.id === sw.typeId) : null;
+        if (!sw || !tp) return null;
+        const confirmAt = (takenAt: number) => {
+          setConfirmingId(null);
+          startNowGuard.guardDose(tp.id, takenAt, sw.id, () => confirmStopwatch(sw.id, takenAt));
+        };
+        return (
+          <StartTimePrompt
+            type={tp}
+            scheduledFor={sw.startTime + (sw.totalPausedMs ?? 0)}
+            isDark={isDark}
+            onStartNow={() => confirmAt(Date.now())}
+            onStartAt={confirmAt}
+            onCancel={() => setConfirmingId(null)}
+          />
+        );
+      })()}
 
       {/* Warnings for "Start now" on a scheduled dose */}
       <RedoseWarningModal
@@ -860,6 +934,33 @@ const styles = StyleSheet.create({
   },
   legendRowHidden: {
     opacity: 0.45,
+  },
+  // The row and its inline detail share one bordered wrapper, so the
+  // separator sits below the detail rather than between it and its row.
+  rowWrap: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  legendRowInner: {
+    borderBottomWidth: 0,
+  },
+  detailWrap: {
+    paddingHorizontal: 14,
+    paddingBottom: 12,
+  },
+  eyeBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  eyeText: {
+    fontSize: 17,
+  },
+  eyeTextOff: {
+    opacity: 0.3,
   },
   hiddenPill: {
     paddingHorizontal: 6,

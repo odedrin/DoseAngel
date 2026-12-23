@@ -98,7 +98,7 @@ type Action =
   | { type: 'STOP_STOPWATCH'; payload: string }
   | { type: 'PAUSE_STOPWATCH'; payload: { id: string; now: number } }
   | { type: 'RESUME_STOPWATCH'; payload: { id: string; now: number } }
-  | { type: 'UPDATE_STOPWATCH_START'; payload: { id: string; newStartTime: number } }
+  | { type: 'UPDATE_STOPWATCH_START'; payload: { id: string; newStartTime: number; keepScheduled?: boolean } }
   | { type: 'TOGGLE_FAVORITE'; payload: string }
   | { type: 'CLEANUP_STALE'; payload: number }
   // Plans
@@ -246,8 +246,11 @@ function reducer(rawState: AppState, action: Action): AppState {
                 ...sw,
                 startTime: action.payload.newStartTime,
                 // Moving a dose into the future makes it a plan again;
-                // moving it into the past confirms it as taken.
-                scheduled: action.payload.newStartTime > Date.now() || undefined,
+                // moving it into the past confirms it as taken, unless the
+                // user has said it is still only planned.
+                scheduled: action.payload.keepScheduled
+                  ? true
+                  : action.payload.newStartTime > Date.now() || undefined,
                 pausedAt: undefined,
                 totalPausedMs: 0,
               }
@@ -474,7 +477,7 @@ export interface StopwatchContextValue {
   stopStopwatch: (id: string) => void;
   pauseStopwatch: (id: string) => void;
   resumeStopwatch: (id: string) => void;
-  updateStopwatchStartTime: (id: string, newStartTime: number) => void;
+  updateStopwatchStartTime: (id: string, newStartTime: number, keepScheduled?: boolean) => void;
   addType: (type: Omit<StopwatchType, 'id'>) => void;
   updateType: (type: StopwatchType) => void;
   deleteType: (id: string) => void;
@@ -629,8 +632,8 @@ export function StopwatchProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'RESUME_STOPWATCH', payload: { id, now: Date.now() } });
   }, []);
 
-  const updateStopwatchStartTime = useCallback((id: string, newStartTime: number) => {
-    dispatch({ type: 'UPDATE_STOPWATCH_START', payload: { id, newStartTime } });
+  const updateStopwatchStartTime = useCallback((id: string, newStartTime: number, keepScheduled?: boolean) => {
+    dispatch({ type: 'UPDATE_STOPWATCH_START', payload: { id, newStartTime, keepScheduled } });
   }, []);
 
   const addType = useCallback((type: Omit<StopwatchType, 'id'>) => {

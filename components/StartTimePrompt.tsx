@@ -30,11 +30,20 @@ import {
   clampM,
 } from '@/components/TimePickers';
 import { formatOffset } from '@/utils/formatOffset';
+import { formatClock } from '@/utils/formatClock';
 import type { StopwatchType } from '@/types/models';
 
 interface Props {
   /** Type being started; null hides the prompt. */
   type: StopwatchType | null;
+  /**
+   * Set when confirming a dose that was already scheduled. Adds a third
+   * option, "Took it at HH:MM", and switches the copy from starting a dose
+   * to confirming one. Whether the dose was taken at the planned time or
+   * just now is something only the user knows, and the gap shifts every
+   * downstream curve and warning, so it is worth one extra tap.
+   */
+  scheduledFor?: number | null;
   isDark: boolean;
   onStartNow: () => void;
   /** Start at an absolute time (ms), past or future. */
@@ -51,7 +60,7 @@ function buildTime(dayOffset: number, hour: number, minute: number): number {
   return d.getTime();
 }
 
-export function StartTimePrompt({ type, isDark, onStartNow, onStartAt, onCancel, modal = true }: Props) {
+export function StartTimePrompt({ type, scheduledFor, isDark, onStartNow, onStartAt, onCancel, modal = true }: Props) {
   const [picking, setPicking]     = useState(false);
   const [hour, setHour]           = useState(0);
   const [minute, setMinute]       = useState(0);
@@ -86,6 +95,7 @@ export function StartTimePrompt({ type, isDark, onStartNow, onStartAt, onCancel,
   const borderColor = isDark ? '#333' : '#E0E0E0';
   const secondaryBg = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)';
 
+  const isConfirming = scheduledFor != null;
   const pickedMs = buildTime(dayOffset, hour, minute);
   const diffMin = Math.round((pickedMs - now) / 60_000);
   const isFuture = diffMin > 0;
@@ -112,13 +122,32 @@ export function StartTimePrompt({ type, isDark, onStartNow, onStartAt, onCancel,
 
         {!picking ? (
           <>
-            <Text style={[styles.body, { color: subColor }]}>When are you taking it?</Text>
+            <Text style={[styles.body, { color: subColor }]}>
+              {isConfirming ? 'When did you take it?' : 'When are you taking it?'}
+            </Text>
+            {isConfirming && (
+              <TouchableOpacity
+                style={[styles.primaryBtn, { backgroundColor: type.color }]}
+                onPress={() => onStartAt(scheduledFor as number)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.primaryText}>
+                  {`Took it at ${formatClock(scheduledFor as number, now)}`}
+                </Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
-              style={[styles.primaryBtn, { backgroundColor: type.color }]}
+              style={isConfirming
+                ? [styles.secondaryBtn, { backgroundColor: secondaryBg }]
+                : [styles.primaryBtn, { backgroundColor: type.color }]}
               onPress={onStartNow}
               activeOpacity={0.8}
             >
-              <Text style={styles.primaryText}>Start now</Text>
+              <Text style={isConfirming
+                ? [styles.secondaryText, { color: textColor }]
+                : styles.primaryText}>
+                {isConfirming ? 'Took it just now' : 'Start now'}
+              </Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.secondaryBtn, { backgroundColor: secondaryBg }]}
@@ -166,7 +195,9 @@ export function StartTimePrompt({ type, isDark, onStartNow, onStartAt, onCancel,
                 onPress={confirmPicked}
                 activeOpacity={0.8}
               >
-                <Text style={styles.primaryText}>{isFuture ? 'Schedule' : 'Start'}</Text>
+                <Text style={styles.primaryText}>
+                  {isConfirming ? 'Confirm' : isFuture ? 'Schedule' : 'Start'}
+                </Text>
               </TouchableOpacity>
             </View>
           </>

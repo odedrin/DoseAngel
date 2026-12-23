@@ -18,6 +18,7 @@ import {
 } from '@/components/TimePickers';
 import type { ActiveStopwatch, StopwatchType } from '@/types/models';
 import { formatOffset } from '@/utils/formatOffset';
+import { formatClock } from '@/utils/formatClock';
 import { InteractionWarningModal } from '@/components/InteractionWarningModal';
 import { RedoseWarningModal } from '@/components/RedoseWarningModal';
 import { useInteractionGuard } from '@/hooks/use-interaction-guard';
@@ -29,7 +30,7 @@ interface Props {
   /** Current wall-clock time in ms */
   currentTime: number;
   isDark: boolean;
-  onSave: (id: string, newStartTime: number) => void;
+  onSave: (id: string, newStartTime: number, keepScheduled?: boolean) => void;
   onClose: () => void;
 }
 
@@ -41,6 +42,9 @@ export function EditStopwatchStartModal({
   const [dayOffset, setDayOffset] = useState(0);
   const clockRef = useRef<ClockPickerHandle>(null);
   const guard = useInteractionGuard();
+  // Set when an edit moves a planned dose into the past or present: only the
+  // user knows whether that means "I took it" or "I am moving the plan".
+  const [takenCheckTime, setTakenCheckTime] = useState<number | null>(null);
 
   // Drop any pending warning when the sheet closes.
   useEffect(() => {
@@ -57,6 +61,7 @@ export function EditStopwatchStartModal({
     setDayOffset(Math.round((swMidnight.getTime() - todayMidnight.getTime()) / 86_400_000));
     setHour(sd.getHours());
     setMinute(sd.getMinutes());
+    setTakenCheckTime(null); // clear any stale confirm from a previous open
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!stopwatch || !type) return null;
@@ -135,6 +140,12 @@ export function EditStopwatchStartModal({
                 d.setHours(effH, effM, 0, 0);
                 const effStartTime = d.getTime();
                 const apply = () => { onSave(stopwatch.id, effStartTime); onClose(); };
+                // Ambiguous: a plan dragged back to now or earlier could mean
+                // either "I took it then" or "I am rescheduling". Ask.
+                if (stopwatch.scheduled && effStartTime <= Date.now()) {
+                  setTakenCheckTime(effStartTime);
+                  return;
+                }
                 // Scheduling (future start) or moving an already-scheduled
                 // dose: check interactions and redose timing against every
                 // other stopwatch at the new time. Retro-editing a running
@@ -153,6 +164,52 @@ export function EditStopwatchStartModal({
           </View>
         </View>
       </KeyboardAvoidingView>
+
+      {/* "Did you take it?" for a plan edited into the past */}
+      {takenCheckTime !== null && (
+        <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+          <View style={styles.confirmOverlay}>
+            <View style={[styles.confirmDialog, { backgroundColor: bgColor, borderColor: dividerBg }]}>
+              <Text style={[styles.confirmTitle, { color: textColor }]}>
+                {`Did you take it at ${formatClock(takenCheckTime, currentTime)}?`}
+              </Text>
+              <Text style={[styles.confirmBody, { color: subColor }]}>
+                That time has already passed, so this can either record the dose
+                as taken or just move when it is planned for.
+              </Text>
+              <TouchableOpacity
+                style={[styles.confirmPrimary, { backgroundColor: type.color }]}
+                onPress={() => {
+                  const t = takenCheckTime;
+                  setTakenCheckTime(null);
+                  guard.guardDose(type.id, t, stopwatch.id, () => {
+                    onSave(stopwatch.id, t);
+                    onClose();
+                  });
+                }}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.confirmPrimaryText}>Yes, I took it</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.confirmSecondary, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' }]}
+                onPress={() => {
+                  const t = takenCheckTime;
+                  setTakenCheckTime(null);
+                  onSave(stopwatch.id, t, true); // still only planned
+                  onClose();
+                }}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.confirmSecondaryText, { color: textColor }]}>No, still planned</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.confirmCancel} onPress={() => setTakenCheckTime(null)} activeOpacity={0.6}>
+                <Text style={[styles.cancelText, { color: subColor }]}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
 
       {/* Warnings render as overlays inside this Modal (iOS can't stack two). */}
       <RedoseWarningModal
@@ -191,6 +248,15 @@ const styles = StyleSheet.create({
   offsetLabel: { fontSize: 12, textAlign: 'center', marginTop: 6, opacity: 0.8 },
   timelineSection: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 14, gap: 10 },
   sectionLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
+  confirmOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 24 },
+  confirmDialog: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, padding: 18, gap: 10 },
+  confirmTitle: { fontSize: 18, fontWeight: '700' },
+  confirmBody: { fontSize: 15, lineHeight: 20, marginBottom: 4 },
+  confirmPrimary: { paddingVertical: 14, borderRadius: 14, alignItems: 'center' },
+  confirmPrimaryText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  confirmSecondary: { paddingVertical: 14, borderRadius: 14, alignItems: 'center' },
+  confirmSecondaryText: { fontSize: 16, fontWeight: '600' },
+  confirmCancel: { paddingVertical: 8, alignItems: 'center' },
   footer: { borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 36, gap: 10 },
   cancelBtn: { flex: 1, paddingVertical: 14, borderRadius: 14, alignItems: 'center', backgroundColor: 'rgba(128,128,128,0.1)' },
   cancelText: { fontSize: 15, fontWeight: '600' },
