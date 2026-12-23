@@ -605,7 +605,7 @@
       <h4>Container 2 — Graph card</h4>
       <p>A compact elapsed timer sits above the graph: an "ELAPSED" label, the wall-clock time since the earliest running stopwatch (HH:MM:SS), and a "since first dose" suffix.</p>
       <ul>
-        <li><strong>Teal line (sum)</strong> — superposition y(t). Solid past, dashed future at 45% opacity.</li>
+        <li><strong>Multicolored line (sum)</strong>: superposition y(t), painted with the colors of the doses adding to it at each moment, in proportion to how much each adds (<code>engine/sumGradient.ts</code>). A dose lends its color only while its own curve is above zero, so it is absent before it starts and once it is done. Scheduled doses count, since they feed the sum. Neutral gray where nothing is active. Solid past, dashed future at 70% opacity.</li>
         <li><strong>Colored lines (individual)</strong> — each running stopwatch at its type color. 45% opacity past, 20% future.</li>
         <li><strong>Red dashed vertical line</strong> — "now" marker.</li>
         <li><strong>X-axis</strong> — wall-clock time. Tick density adapts to the time window.</li>

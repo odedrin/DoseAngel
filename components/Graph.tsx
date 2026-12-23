@@ -54,7 +54,7 @@ export interface GraphRef {
 const PAD = { top: 20, right: 16, bottom: 44, left: 46 };
 const SAMPLES     = 150;               // halved for render performance
 const BUFFER_MS   = 20 * 60_000;       // 20-minute padding on each end
-const SUM_CYCLE_PX = 54;               // sum line: length of one run through its colours
+const SUM_CYCLE_PX = 30;               // sum line: length of one run through its colours
 const MIN_WINDOW  =  1 * 3_600_000;    //  1 hour minimum zoom
 const MAX_WINDOW  = 24 * 3_600_000;    // 24 hour maximum zoom
 
@@ -594,9 +594,9 @@ export const Graph = forwardRef<GraphRef, GraphProps>(function Graph(
           <Path d={data.sumPastPath} stroke={sumStroke} strokeWidth={2.5} fill="none" />
         ) : null}
 
-        {/* Sum curve — future (dashed, half-opacity) */}
+        {/* Sum curve: future (dashed, slightly faded) */}
         {data.sumFuturePath ? (
-          <Path d={data.sumFuturePath} stroke={sumStroke} strokeWidth={2.5} fill="none" strokeOpacity={0.45} strokeDasharray="8,5" />
+          <Path d={data.sumFuturePath} stroke={sumStroke} strokeWidth={2.5} fill="none" strokeOpacity={0.7} strokeDasharray="8,5" />
         ) : null}
 
         {/* Plan curves — ghost fill + thin dashed outline */}
