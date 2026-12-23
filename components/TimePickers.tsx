@@ -1,6 +1,6 @@
 /**
  * Shared picker components used by AddPlanEntryModal, EditPlanEntryModal,
- * and EditStopwatchStartModal.
+ * and DoseTimePicker (StartTimePrompt, EditStopwatchStartModal).
  *
  * ClockPicker     — HH:MM drum-roll (circular, scrollable + tappable + keyboard).
  *                   Tapping either center wheel opens a combined HHMM keyboard edit:
@@ -605,9 +605,19 @@ interface ValueStepperProps {
   max: number;
   isDark: boolean;
   onChange: (v: number) => void;
+  /** Button step sizes in %, mirrored on both sides. Fewer steps suit narrow dialogs. */
+  steps?: number[];
 }
 
-export function ValueStepper({ value, max, isDark, onChange }: ValueStepperProps) {
+export interface ValueStepperHandle {
+  /** The typed value if it is valid and not committed yet, otherwise null. */
+  getPendingValue: () => number | null;
+}
+
+export const ValueStepper = forwardRef<ValueStepperHandle, ValueStepperProps>(function ValueStepper(
+  { value, max, isDark, onChange, steps = [1, 5, 20] },
+  ref,
+) {
   const textColor = isDark ? '#ECEDEE' : '#11181C';
   const subColor  = isDark ? '#9BA1A6' : '#687076';
   const btnBg     = isDark ? '#2A2D2F' : '#E5E5EA';
@@ -629,6 +639,14 @@ export function ValueStepper({ value, max, isDark, onChange }: ValueStepperProps
     }
   }
 
+  useImperativeHandle(ref, () => ({
+    getPendingValue: () => {
+      const n = parseInt(pctStr, 10);
+      if (isNaN(n) || n === toPct(value)) return null;
+      return (Math.max(1, Math.min(99, n)) / 100) * max;
+    },
+  }), [pctStr, value, max]);
+
   function clampV(v: number) {
     const step = max / 100;
     return Math.max(step, Math.min(max - step, v));
@@ -638,7 +656,7 @@ export function ValueStepper({ value, max, isDark, onChange }: ValueStepperProps
     <View style={styles.valueStepper}>
       <Text style={[styles.pickerLabel, { color: subColor }]}>Value at that time</Text>
       <View style={styles.valueRow}>
-        {[-20, -5, -1].map(d => (
+        {[...steps].reverse().map(s => -s).map(d => (
           <TouchableOpacity
             key={d}
             style={[styles.pickerBtn, styles.valueBtn, { backgroundColor: btnBg }]}
@@ -663,7 +681,7 @@ export function ValueStepper({ value, max, isDark, onChange }: ValueStepperProps
           <Text style={[styles.valuePctSign, { color: subColor }]}>%</Text>
         </View>
 
-        {[1, 5, 20].map(d => (
+        {steps.map(d => (
           <TouchableOpacity
             key={d}
             style={[styles.pickerBtn, styles.valueBtn, { backgroundColor: btnBg }]}
@@ -675,7 +693,7 @@ export function ValueStepper({ value, max, isDark, onChange }: ValueStepperProps
       </View>
     </View>
   );
-}
+});
 
 // ---------------------------------------------------------------------------
 // TimelineSummary

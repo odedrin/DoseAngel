@@ -5,12 +5,11 @@ import { SFSymbol, SymbolWeight } from 'expo-symbols';
 import { ComponentProps } from 'react';
 import { type ColorValue, type StyleProp, type TextStyle } from 'react-native';
 
-// expo-symbols' SymbolViewProps['name'] now also accepts a per-platform
-    // { ios?, android?, web? } object (not just a plain symbol name), which
-    // can't be used as a Record key type — use the plain-string SFSymbol type
-    // directly instead, since MAPPING's keys are always plain symbol names.
-type IconMapping = Record<SFSymbol, ComponentProps<typeof MaterialIcons>['name']>;
-type IconSymbolName = keyof typeof MAPPING;
+// expo-symbols' SymbolViewProps['name'] also accepts a per-platform
+// { ios?, android?, web? } object rather than a plain symbol name, which
+// can't be used as a Record key type, so the plain-string SFSymbol type is
+// used instead: MAPPING's keys are always plain symbol names.
+type IconMapping = Partial<Record<SFSymbol, ComponentProps<typeof MaterialIcons>['name']>>;
 
 /**
  * Add your SF Symbols to Material Icons mappings here.
@@ -30,7 +29,15 @@ const MAPPING = {
   'exclamationmark.triangle.fill': 'warning',
   'eye': 'visibility',
   'eye.slash': 'visibility-off',
-} as IconMapping;
+} as const satisfies IconMapping;
+
+/**
+ * Only the names actually in MAPPING. Deriving this from the table rather
+ * than from SFSymbol matters: iOS passes the symbol name straight to the
+ * system, so an unmapped name renders there and silently renders *nothing*
+ * on Android. Typing it this way turns that into a compile error.
+ */
+type IconSymbolName = keyof typeof MAPPING;
 
 /**
  * An icon component that uses native SF Symbols on iOS, and Material Icons on Android and web.

@@ -9,15 +9,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {
-  ClockPicker,
-  ClockPickerHandle,
-  TimelineSummary,
-  clampH,
-  clampM,
-} from '@/components/TimePickers';
+import { DoseTimePicker, type DoseTimePickerHandle } from '@/components/DoseTimePicker';
 import type { ActiveStopwatch, StopwatchType } from '@/types/models';
-import { formatOffset } from '@/utils/formatOffset';
 import { formatClock } from '@/utils/formatClock';
 import { InteractionWarningModal } from '@/components/InteractionWarningModal';
 import { RedoseWarningModal } from '@/components/RedoseWarningModal';
@@ -37,10 +30,8 @@ interface Props {
 export function EditStopwatchStartModal({
   visible, stopwatch, type, currentTime, isDark, onSave, onClose,
 }: Props) {
-  const [hour,      setHour]      = useState(0);
-  const [minute,    setMinute]    = useState(0);
-  const [dayOffset, setDayOffset] = useState(0);
-  const clockRef = useRef<ClockPickerHandle>(null);
+  const [startMs, setStartMs] = useState(0);
+  const pickerRef = useRef<DoseTimePickerHandle>(null);
   const guard = useInteractionGuard();
   // Set when an edit moves a planned dose into the past or present: only the
   // user knows whether that means "I took it" or "I am moving the plan".
@@ -52,15 +43,8 @@ export function EditStopwatchStartModal({
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!visible || !stopwatch) return;
-    const sd  = new Date(stopwatch.startTime);
-    const now = new Date(currentTime);
-    // day offset relative to today
-    const todayMidnight = new Date(now); todayMidnight.setHours(0, 0, 0, 0);
-    const swMidnight    = new Date(sd);  swMidnight.setHours(0, 0, 0, 0);
-    setDayOffset(Math.round((swMidnight.getTime() - todayMidnight.getTime()) / 86_400_000));
-    setHour(sd.getHours());
-    setMinute(sd.getMinutes());
+    if (!visible || !stopwatch) { setStartMs(0); return; }
+    setStartMs(stopwatch.startTime);
     setTakenCheckTime(null); // clear any stale confirm from a previous open
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -71,21 +55,6 @@ export function EditStopwatchStartModal({
   const subColor  = isDark ? '#9BA1A6' : '#687076';
   const handleBg  = isDark ? '#444' : '#DDD';
   const dividerBg = isDark ? '#222' : '#F0F0F0';
-
-  // Future start times are allowed: the stopwatch sits in the "pending"
-  // phase (contributes 0 to the curve) until its start time arrives.
-  const newStartTime = (() => {
-    const d = new Date(currentTime);
-    d.setDate(d.getDate() + dayOffset);
-    d.setHours(hour, minute, 0, 0);
-    return d.getTime();
-  })();
-
-  const diffMinutes = Math.round((currentTime - newStartTime) / 60_000);
-  const startedLabel =
-    diffMinutes === 0 ? 'Starts now'
-    : diffMinutes > 0 ? `Started ${formatOffset(diffMinutes * 60_000).slice(1)} ago`
-    : `Starts in ${formatOffset(-diffMinutes * 60_000).slice(1)}`;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -98,7 +67,7 @@ export function EditStopwatchStartModal({
           {/* Header */}
           <View style={styles.entryHeader}>
             <View style={[styles.dot, { backgroundColor: type.color }]} />
-            <Text style={[styles.entryName, { color: textColor }]}>Edit Start: {type.name}</Text>
+            <Text style={[styles.entryName, { color: textColor }]}>Edit Time: {type.name}</Text>
           </View>
 
           <ScrollView
@@ -107,23 +76,17 @@ export function EditStopwatchStartModal({
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
-            <ClockPicker
-              ref={clockRef}
-              hour={hour}
-              minute={minute}
-              isDark={isDark}
-              label="Started at"
-              onHour={h => setHour(clampH(h))}
-              onMinute={m => setMinute(clampM(m))}
-              dayOffset={dayOffset}
-              onDayOffset={setDayOffset}
-            />
-
-            <View style={[styles.timelineSection, { borderTopColor: dividerBg }]}>
-              <Text style={[styles.sectionLabel, { color: subColor }]}>Timeline</Text>
-              <TimelineSummary type={type} startMs={newStartTime} isDark={isDark} />
-              <Text style={[styles.offsetLabel, { color: subColor }]}>{startedLabel}</Text>
-            </View>
+            {/* Waits for the seeding effect so the wheels mount at the right time */}
+            {startMs > 0 && (
+              <DoseTimePicker
+                ref={pickerRef}
+                type={type}
+                startMs={startMs}
+                onChange={setStartMs}
+                now={currentTime}
+                isDark={isDark}
+              />
+            )}
           </ScrollView>
 
           <View style={[styles.footer, { borderTopColor: dividerBg }]}>
@@ -133,12 +96,7 @@ export function EditStopwatchStartModal({
             <TouchableOpacity
               style={[styles.saveBtn, { backgroundColor: type.color }]}
               onPress={() => {
-                const effH = clockRef.current?.getHour() ?? hour;
-                const effM = clockRef.current?.getMinute() ?? minute;
-                const d = new Date(currentTime);
-                d.setDate(d.getDate() + dayOffset);
-                d.setHours(effH, effM, 0, 0);
-                const effStartTime = d.getTime();
+                const effStartTime = pickerRef.current?.getStartMs() ?? startMs;
                 const apply = () => { onSave(stopwatch.id, effStartTime); onClose(); };
                 // Ambiguous: a plan dragged back to now or earlier could mean
                 // either "I took it then" or "I am rescheduling". Ask.
@@ -245,9 +203,6 @@ const styles = StyleSheet.create({
   entryName: { fontSize: 17, fontWeight: '600' },
   scroll: { flexShrink: 1 },
   scrollContent: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, gap: 20 },
-  offsetLabel: { fontSize: 12, textAlign: 'center', marginTop: 6, opacity: 0.8 },
-  timelineSection: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 14, gap: 10 },
-  sectionLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
   confirmOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 24 },
   confirmDialog: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, padding: 18, gap: 10 },
   confirmTitle: { fontSize: 18, fontWeight: '700' },

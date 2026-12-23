@@ -3,8 +3,9 @@
  *
  * Shown when the user starts a new stopwatch outside Simple mode: asks
  * whether to start it now or at another time. "Pick a time" swaps the dialog
- * to a clock picker (with a day column) that accepts past times (logging a
- * dose taken earlier) and future times (scheduling one).
+ * to DoseTimePicker, which sets the time by start, peak or comedown and
+ * accepts past times (logging a dose taken earlier) and future ones
+ * (scheduling one).
  *
  * In Simple mode callers skip this entirely and start immediately.
  *
@@ -22,14 +23,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {
-  ClockPicker,
-  ClockPickerHandle,
-  TimelineSummary,
-  clampH,
-  clampM,
-} from '@/components/TimePickers';
-import { formatOffset } from '@/utils/formatOffset';
+import { DoseTimePicker, type DoseTimePickerHandle } from '@/components/DoseTimePicker';
 import { formatClock } from '@/utils/formatClock';
 import type { StopwatchType } from '@/types/models';
 
@@ -53,31 +47,20 @@ interface Props {
   modal?: boolean;
 }
 
-function buildTime(dayOffset: number, hour: number, minute: number): number {
-  const d = new Date();
-  d.setDate(d.getDate() + dayOffset);
-  d.setHours(hour, minute, 0, 0);
-  return d.getTime();
-}
-
 export function StartTimePrompt({ type, scheduledFor, isDark, onStartNow, onStartAt, onCancel, modal = true }: Props) {
   const [picking, setPicking]     = useState(false);
-  const [hour, setHour]           = useState(0);
-  const [minute, setMinute]       = useState(0);
-  const [dayOffset, setDayOffset] = useState(0);
+  const [pickedMs, setPickedMs]   = useState(Date.now);
   const [now, setNow]             = useState(Date.now);
-  const clockRef = useRef<ClockPickerHandle>(null);
+  const pickerRef = useRef<DoseTimePickerHandle>(null);
 
   // Reset to the "choose" step, with the picker preset to the current time,
   // every time the prompt opens for a type.
   useEffect(() => {
     if (!type) return;
-    const d = new Date();
+    const t = Date.now();
     setPicking(false);
-    setHour(d.getHours());
-    setMinute(d.getMinutes());
-    setDayOffset(0);
-    setNow(d.getTime());
+    setPickedMs(t);
+    setNow(t);
   }, [type]);
 
   // Keep the "starts in / started ago" label fresh while picking.
@@ -96,19 +79,9 @@ export function StartTimePrompt({ type, scheduledFor, isDark, onStartNow, onStar
   const secondaryBg = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)';
 
   const isConfirming = scheduledFor != null;
-  const pickedMs = buildTime(dayOffset, hour, minute);
-  const diffMin = Math.round((pickedMs - now) / 60_000);
-  const isFuture = diffMin > 0;
-  const offsetLabel =
-    diffMin === 0 ? 'Starts now'
-    : isFuture ? `Starts in ${formatOffset(diffMin * 60_000).slice(1)}`
-    : `Started ${formatOffset(-diffMin * 60_000).slice(1)} ago`;
+  const isFuture = Math.round((pickedMs - now) / 60_000) > 0;
 
-  const confirmPicked = () => {
-    const h = clockRef.current?.getHour() ?? hour;
-    const m = clockRef.current?.getMinute() ?? minute;
-    onStartAt(buildTime(dayOffset, h, m));
-  };
+  const confirmPicked = () => onStartAt(pickerRef.current?.getStartMs() ?? pickedMs);
 
   const dialog = (
     <View style={styles.overlay}>
@@ -168,19 +141,14 @@ export function StartTimePrompt({ type, scheduledFor, isDark, onStartNow, onStar
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              <ClockPicker
-                ref={clockRef}
-                hour={hour}
-                minute={minute}
+              <DoseTimePicker
+                ref={pickerRef}
+                type={type}
+                startMs={pickedMs}
+                onChange={setPickedMs}
+                now={now}
                 isDark={isDark}
-                label="Start at"
-                onHour={h => setHour(clampH(h))}
-                onMinute={m => setMinute(clampM(m))}
-                dayOffset={dayOffset}
-                onDayOffset={setDayOffset}
               />
-              <TimelineSummary type={type} startMs={pickedMs} isDark={isDark} />
-              <Text style={[styles.offsetLabel, { color: subColor }]}>{offsetLabel}</Text>
             </ScrollView>
             <View style={styles.row}>
               <TouchableOpacity
@@ -245,8 +213,7 @@ const styles = StyleSheet.create({
   cancelBtn: { paddingVertical: 8, alignItems: 'center' },
   cancelText: { fontSize: 15, fontWeight: '500' },
   pickerScroll: { flexGrow: 0 },
-  pickerContent: { gap: 16, paddingVertical: 4 },
-  offsetLabel: { fontSize: 15, textAlign: 'center' },
+  pickerContent: { paddingVertical: 4 },
   row: { flexDirection: 'row', gap: 10, marginTop: 4 },
   rowBtn: { flex: 1, paddingVertical: 14, borderRadius: 14, alignItems: 'center' },
   rowBtnWide: { flex: 2 },
