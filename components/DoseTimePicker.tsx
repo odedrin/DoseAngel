@@ -38,18 +38,16 @@ const MODES: { key: AnchorMode; label: string }[] = [
   { key: 'comedown', label: 'Comedown' },
 ];
 
-/** Start time that puts `mode`'s anchor at `anchorMs`. `value` is only used by comedown. */
-function startFromAnchor(type: StopwatchType, mode: AnchorMode, value: number, anchorMs: number): number {
+/**
+ * How long after the start `mode`'s anchor falls. Whole ms, so converting
+ * start -> anchor -> start is exact and never drifts by a minute.
+ */
+function anchorLag(type: StopwatchType, mode: AnchorMode, value: number): number {
   switch (mode) {
-    case 'start':    return anchorMs;
-    case 'peak':     return solveStartForPeakAt(type, anchorMs);
-    case 'comedown': return Math.round(solveStartForOffsetValue(type, value, anchorMs) ?? anchorMs);
+    case 'start':    return 0;
+    case 'peak':     return Math.round(-solveStartForPeakAt(type, 0));
+    case 'comedown': return Math.round(-(solveStartForOffsetValue(type, value, 0) ?? 0));
   }
-}
-
-/** Inverse of startFromAnchor. */
-function anchorFromStart(type: StopwatchType, mode: AnchorMode, value: number, startMs: number): number {
-  return startMs + (0 - startFromAnchor(type, mode, value, 0));
 }
 
 function midnight(ms: number): Date {
@@ -75,10 +73,15 @@ interface Props {
   /** Current wall-clock time in ms */
   now: number;
   isDark: boolean;
+  /**
+   * The dose has not been taken yet. Aiming for a peak that is too soon then
+   * needs a start in the past, which would log it as taken, so say so.
+   */
+  notTakenYet?: boolean;
 }
 
 export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function DoseTimePicker(
-  { type, startMs, onChange, now, isDark },
+  { type, startMs, onChange, now, isDark, notTakenYet = false },
   ref,
 ) {
   const [mode, setMode]   = useState<AnchorMode>('start');
@@ -94,7 +97,8 @@ export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function D
   const subColor  = isDark ? '#9BA1A6' : '#687076';
   const dividerBg = isDark ? '#333' : '#E5E5EA';
 
-  const anchorMs  = anchorFromStart(type, mode, value, startMs);
+  const lag       = anchorLag(type, mode, value);
+  const anchorMs  = startMs + lag;
   const anchor    = new Date(anchorMs);
   const dayOffset = daysBetween(baseMs, anchorMs);
 
@@ -104,7 +108,7 @@ export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function D
    * scrolling themselves into place, which must not shave off its seconds.
    */
   function withAnchor(start: number, edit: { day?: number; hour?: number; minute?: number }): number {
-    const from = anchorFromStart(type, mode, value, start);
+    const from = start + lag;
     const d    = new Date(from);
     const day    = edit.day    ?? daysBetween(baseMs, from);
     const hour   = edit.hour   ?? d.getHours();
@@ -113,12 +117,13 @@ export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function D
     const to = midnight(baseMs);
     to.setDate(to.getDate() + day);
     to.setHours(hour, minute, 0, 0);
-    return startFromAnchor(type, mode, value, to.getTime());
+    return to.getTime() - lag;
   }
 
   /** Changing the % keeps the chosen clock time and moves the dose instead. */
   function changeValue(next: number) {
-    onChange(prev => startFromAnchor(type, mode, next, anchorFromStart(type, mode, value, prev)));
+    const shift = lag - anchorLag(type, mode, next);
+    onChange(prev => prev + shift);
     setValue(next);
   }
 
@@ -129,9 +134,7 @@ export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function D
         minute: clockRef.current?.getMinute(),
       });
       const pending = mode === 'comedown' ? valueRef.current?.getPendingValue() ?? null : null;
-      return pending === null
-        ? start
-        : startFromAnchor(type, mode, pending, anchorFromStart(type, mode, value, start));
+      return pending === null ? start : start + lag - anchorLag(type, mode, pending);
     },
   }));
 
@@ -189,7 +192,7 @@ export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function D
         <TimelineSummary type={type} startMs={startMs} isDark={isDark} />
         <Text style={[styles.offsetLabel, { color: subColor }]}>{offsetLabel}</Text>
         {/* A future peak can still need a start that has already gone by */}
-        {mode !== 'start' && isPast && anchorMs > now && (
+        {notTakenYet && mode !== 'start' && isPast && anchorMs > now && (
           <Text style={[styles.note, { color: textColor }]}>
             {`This only works if the dose was taken at ${formatClock(startMs, now)}. Pick a later time if you haven't taken it yet.`}
           </Text>

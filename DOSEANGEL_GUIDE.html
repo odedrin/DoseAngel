@@ -622,7 +622,7 @@
       </ul>
 
       <h4>Container 3 — Running now (legend)</h4>
-      <p>A collapsible card below the graph. Tapping its header (or the chevron) toggles it open/closed; the header always shows the title ("Running now · N" or "N selected") regardless of collapsed state. Collapsing it never resizes the graph — it only hides the stopwatch rows. When expanded, the row list is a plain (non-scrolling) view, so if it's taller than the screen you scroll the whole page to reach the rest of the list rather than the legend scrolling internally. When expanded, action buttons also appear in the header:</p>
+      <p>A collapsible card below the graph. Tapping its header (or the chevron) toggles it open/closed; the header always shows the title ("Running now · N" or "N selected") regardless of collapsed state. Collapsing it never resizes the graph, it only hides the stopwatch rows. When expanded, the row list is a plain (non-scrolling) view, so if it's taller than the screen you scroll the whole page to reach the rest of the list rather than the legend scrolling internally. When expanded, action buttons also appear in the header:</p>
       <ul>
         <li><strong>Select / Cancel</strong> — enters multi-select mode (visible when at least one stopwatch is running). Long-pressing any row also enters select mode and selects that row. In select mode a <strong>Remove</strong> button appears; tapping it shows a confirmation prompt before deleting all selected stopwatches.</li>
       </ul>
@@ -632,13 +632,12 @@
         <li><strong>Type name</strong> and <strong>current phase pill</strong></li>
         <li><strong>Elapsed / total</strong> time (e.g. "01:10:00 / 02:00:00")</li>
         <li><strong>Phase progress bar</strong> — compact 5 px segmented bar (onset → comeup → peak → offset, each at a different opacity). A thin vertical cursor marks the exact current position.</li>
-        <li><strong>✎ edit button</strong> — opens the drum-roll clock picker to adjust the start time</li>
-        <li><strong>✕ stop button</strong> — removes the stopwatch (confirmation required)</li>
-        <li>In select mode, a <strong>checkbox circle</strong> replaces the action buttons</li>
+        <li><strong>Eye button</strong> — shows or hides that dose's curve on the graph. The single action in the row; it draws through <code>IconSymbol</code> (<code>eye</code> / <code>eye.slash</code>), so it is a native SF Symbol on iOS and a Material Icon elsewhere, and switches to the slashed variant plus a muted color when hidden. Edit time and Remove are in the inline detail below, not here.</li>
+        <li>In select mode, a <strong>checkbox circle</strong> replaces it</li>
       </ul>
 
       <h4>Dose rows and the inline detail</h4>
-      <p>Each row in Running now and Scheduled carries a single large action: the 👁 toggle that shows or hides that dose's curve on the graph. Tapping the row itself expands <code>components/DoseDetail.tsx</code> inline beneath it, and only one row is open at a time, so the screen never grows by more than one block and the graph stays in view. The detail is rendered as a sibling of the row's touchable, not inside it, so taps within it do not collapse it. Edit time and Remove live there rather than in the row: they are far less frequent than hiding, and the row stays readable on a small screen.</p>
+      <p>Each row in Running now and Scheduled carries a single large action: the eye toggle that shows or hides that dose's curve on the graph. Tapping the row itself expands <code>components/DoseDetail.tsx</code> inline beneath it, and only one row is open at a time, so the screen never grows by more than one block and the graph stays in view. The detail is rendered as a sibling of the row's touchable, not inside it, so taps within it do not collapse it. Edit time and Remove live there rather than in the row: they are far less frequent than hiding, and the row stays readable on a small screen.</p>
       <p>The detail shows when the dose was taken (or, for a plan, when it is scheduled for and whether it is still unconfirmed), the current phase with time left in it and overall progress, the onset/peak/fades/done clock times, and any documented interaction with the other substances still inside their interaction windows. It is deliberately inline rather than a Modal: this app already works around an Android hang when two native Modals overlap, and an expanding row reuses the same LayoutAnimation vocabulary as the section cards.</p>
 
       <h4>Starting a stopwatch: now or another time</h4>
@@ -649,13 +648,14 @@
       <p>The same ambiguity appears in the edit sheet. Moving a planned dose to a time at or before now could mean "I took it then" or "I am rescheduling", so instead of silently confirming it asks, with "No, still planned" passing <code>keepScheduled</code> through <code>UPDATE_STOPWATCH_START</code> to keep the flag. This also closes the trap where opening the sheet on an overdue plan and pressing Update would confirm it.</p>
 
       <h4>Container 4: Scheduled</h4>
-      <p>Editing a running stopwatch's start time (✎) now accepts times in the future. A stopwatch whose start time hasn't arrived yet is in the <code>pending</code> phase: it contributes 0 to the sum and only appears as a dashed future curve on the graph. These stopwatches are listed in a separate collapsible <strong>Scheduled · N</strong> card below Running now (hidden when there are none), sorted by start time, in a timeline layout:</p>
+      <p>A dose can be given a start time in the future, either from the start-time prompt when adding it or by editing an existing one. It is then a plan rather than a record (see below), listed in a separate collapsible <strong>Scheduled · N</strong> card under Running now (hidden when there are none), sorted by start time, in a timeline layout:</p>
       <ul>
-        <li><strong>Time column</strong>: start clock time (weekday prefix if not today) and a countdown ("in 25m").</li>
+        <li><strong>Time column</strong>: start clock time (weekday prefix if not today) and a countdown, "in 25m" while upcoming and "25m ago" once overdue.</li>
         <li><strong>Rail</strong>: a type-colored dot joined to the next entry by a vertical line.</li>
         <li><strong>Body</strong>: substance name and approximate peak time (start + onset + comeup).</li>
-        <li><strong>▶ Start now</strong> (upcoming) or <strong>✓ Took it</strong> (overdue): confirms the dose and moves it to Running now. Upcoming confirms at the current time; overdue confirms at the time it was scheduled for, since that is the likely intent.</li>
-        <li><strong>✕</strong>: removes it (with confirmation). Tapping the row opens the edit-time sheet.</li>
+        <li><strong>▶ Start now</strong> (upcoming) confirms the dose at the current time and moves it to Running now. <strong>✓ Took it</strong> (overdue) instead asks when, see "Confirming a scheduled dose" above.</li>
+        <li><strong>Eye button</strong>: hides the plan's curve, the same as a running dose.</li>
+        <li>Tapping the row expands the same inline detail the Running now rows use. Edit time and Remove are in there.</li>
       </ul>
       <p><strong>A scheduled dose is a plan, not a record.</strong> It carries <code>scheduled: true</code> on <code>ActiveStopwatch</code>, and the Live screen splits the two sections on that flag rather than on the clock. The start time arriving is not evidence the dose was taken, so the entry stays in Scheduled and its countdown flips from "in 25m" to "25m ago" until the user confirms. Until confirmed it contributes nothing to <code>evaluateSum</code>. On the graph it still feeds the projected sum curve (seeing the combination is the point of scheduling), but its own curve is drawn as a ghost: <code>GraphEntry.hypothetical</code> renders one unbroken dotted, faded line in the same style as Plan overlay curves, with no past/future split, since splitting it at "now" would draw the earlier half as something that actually happened. An unconfirmed plan is cleaned up 48h after the time it was set for. Editing the time re-derives the flag: moving a dose into the future makes it a plan again, moving it into the past confirms it. The ELAPSED "since first dose" counter only counts confirmed doses.</p>
       <p><strong>Warnings and scheduled doses.</strong> The interaction and redose checks (<code>computeDoseConflicts</code> in <code>hooks/use-interaction-guard.ts</code>) run whenever a dose is placed on the timeline:</p>
@@ -1001,7 +1001,16 @@
 <span class="file">├── TimePickers.tsx            </span><span class="comment">— HH:MM clock picker, minute-adjustment controls, and DurationPicker (H:MM wheel/drum for phase durations, used by SubstanceDurationEditorModal)</span>
 <span class="file">├── InteractionWarningModal.tsx</span><span class="comment">— Blocking popup for drug interaction warnings (start / add flows). Accepts <code>modal?: boolean</code> for the same nested-overlay use case</span>
 <span class="file">├── RedoseWarningModal.tsx     </span><span class="comment">— Blocking popup shown when starting a type that's already active and hasn't peaked yet. Accepts <code>modal?: boolean</code> for the same nested-overlay use case</span>
-<span class="file">└── InteractionWarnings.tsx    </span><span class="comment">— Persistent warnings panel (rendered in Plan Mode)</span>
+<span class="file">├── InteractionWarnings.tsx    </span><span class="comment">— Persistent warnings panel (rendered in Plan Mode)</span>
+<span class="file">├── StartTimePrompt.tsx        </span><span class="comment">— "When are you taking it?" sheet shown before a dose starts (outside Simple mode): Start now / Pick a time. With <code>scheduledFor</code> set it becomes the confirm sheet for an overdue plan, adding "Took it at HH:MM". Accepts <code>modal?: boolean</code> for the nested-overlay use case</span>
+<span class="file">├── DoseDetail.tsx             </span><span class="comment">— Inline collapsible detail for one dose on the Live screen: timing, current phase, onset/peak/fades/done clock times, interactions with what else is active, plus Edit time and Remove. Rendered in the row, not in a Modal</span>
+<span class="file">├── SimpleMode.tsx             </span><span class="comment">— Simple mode banner, on/off pill, and the post-first-dose suggestion prompt</span>
+<span class="file">└── TourOverlay.tsx            </span><span class="comment">— First-run spotlight tour overlay: measures a registered target and draws the cutout plus callout</span>
+
+<span class="dir">hooks/</span>
+<span class="file">├── use-interaction-guard.ts</span><span class="comment">— Wraps any action that puts a dose on the timeline (start now, schedule, confirm, reschedule) with the interaction and redose checks. computeDoseConflicts is the pure check; guardDose runs it and either performs the action or holds it behind a warning</span>
+<span class="file">├── use-color-scheme.ts  </span><span class="comment">— Light/dark scheme hook (plus a .web.ts variant)</span>
+<span class="file">└── use-theme-color.ts   </span><span class="comment">— Resolves a themed color from constants/theme</span>
 
 <span class="dir">engine/</span>
 <span class="file">└── curveEngine.ts       </span><span class="comment">— Core math: evaluate, phase helpers, inverse solvers</span>
@@ -1014,6 +1023,7 @@
 
 <span class="dir">utils/</span>
 <span class="file">├── formatOffset.ts      </span><span class="comment">— Human-readable duration strings for plan offsets</span>
+<span class="file">├── formatClock.ts       </span><span class="comment">— HH:MM for a timestamp, with a short weekday prefix when it is not today</span>
 <span class="file">├── formatEntryTime.ts   </span><span class="comment">— "Today 22:30" / "Tomorrow 22:30" / "+2d 22:30" style formatting for a plan entry's absolute target time</span>
 <span class="file">└── genLocalId.ts        </span><span class="comment">— Locally-unique id generator for entries staged client-side in CreatePlanModal/EditPlanModal before they're committed</span>
 
@@ -1036,6 +1046,8 @@
   showRedoseWarnings:      boolean;                // toggle for redose-before-peak warning popups (default: true)
   planOverlayMode:         'markers' | 'curves';  // how toggled-on plans appear on the Live screen
   durationOverrides:       Record&lt;string, DurationOverride&gt;; // user-edited phase durations for built-in/substance types, keyed by id
+  simpleMode:              boolean;                // pared-down UI for use while under the influence
+  simpleModePromptDismissed: boolean;              // stops the post-first-dose Simple mode suggestion returning
 }</code></pre>
       <div class="callout">State is persisted to <strong>AsyncStorage</strong> on every change and rehydrated on launch. Built-in types (<code>isBuiltIn: true</code>) and substance types (<code>isSubstance: true</code>) are always re-sourced from code at hydration — not read back from storage — so bundled data updates (corrected timings, new curve shapes) apply automatically when the app is updated. The one exception is <code>durationOverrides</code>: if a user has edited a substance's phase durations via the ✎ editor, that override <em>is</em> persisted separately and re-applied on top of the fresh bundle data at hydration, so the edit survives restarts without blocking future bundle corrections to substances the user never touched.</div>
 
@@ -1044,6 +1056,7 @@
         <thead><tr><th>Flag</th><th>Meaning</th></tr></thead>
         <tbody>
           <tr><td><code>isBuiltIn?: true</code></td><td>Cannot be deleted, renamed, recolored, or have its curve shapes changed in the UI. Quick and Extended presets, plus all substance types, carry this flag. Substance types additionally allow their phase durations to be edited in place (see <code>durationOverrides</code> above).</td></tr>
+          <tr><td><code>halfLifeMs?: number</code></td><td>Plasma elimination half-life, on substance types only, each with its source in a comment in <code>substanceDB.ts</code>. Drives <code>interactionWindowEnd()</code>, which keeps interaction warnings alive while a substance is still in the body after its felt effects end. Absent means the warning window ends with the effect curve (alcohol, which clears at a roughly constant rate, and custom types).</td></tr>
           <tr><td><code>isSubstance?: true</code></td><td>Shown in the "Substances" section. Used to identify substance pairs for interaction checks. Set on the 18 bundled profiles (which also carry <code>isBuiltIn</code>) as well as any substance a user creates from scratch via + Add Substance (which does not carry <code>isBuiltIn</code>, and so is fully editable/deletable).</td></tr>
         </tbody>
       </table>

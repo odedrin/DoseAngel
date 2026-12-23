@@ -85,6 +85,7 @@ export function EditStopwatchStartModal({
                 onChange={setStartMs}
                 now={currentTime}
                 isDark={isDark}
+                notTakenYet={!!stopwatch.scheduled}
               />
             )}
           </ScrollView>

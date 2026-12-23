@@ -148,6 +148,7 @@ export function StartTimePrompt({ type, scheduledFor, isDark, onStartNow, onStar
                 onChange={setPickedMs}
                 now={now}
                 isDark={isDark}
+                notTakenYet={!isConfirming}
               />
             </ScrollView>
             <View style={styles.row}>
