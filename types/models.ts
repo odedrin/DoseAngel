@@ -33,7 +33,7 @@ export interface StopwatchType {
   /** Offset phase duration in ms (peakValue → 0) */
   offsetDuration: number;
 
-  /** Maximum amplitude */
+  /** Maximum amplitude. PEAK_VALUE for every type, so all curves share one scale. */
   peakValue: number;
   /**
    * Fraction of peakValue that onset reaches at the onset/comeup boundary.
@@ -52,6 +52,12 @@ export interface StopwatchType {
    * warning window ends with the effect curve.
    */
   halfLifeMs?: number;
+
+  /**
+   * User-added substances only: id of the bundled substance whose interactions
+   * (and half-life) this one uses. Undefined means no interaction data.
+   */
+  interactionsLikeId?: string;
 
   /** Built-in types cannot be deleted */
   isBuiltIn?: boolean;

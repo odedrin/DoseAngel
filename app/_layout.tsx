@@ -109,7 +109,9 @@ function RootLayoutInner() {
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="substance/[id]" options={{ title: '' }} />
+          {/* iOS 26 defaults to a see-through header that floats over the page and
+              hides its top. An opaque one makes the page start below it. */}
+          <Stack.Screen name="substance/[id]" options={{ title: '', headerTransparent: false }} />
           <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
         </Stack>
         <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />

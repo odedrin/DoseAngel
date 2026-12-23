@@ -33,6 +33,8 @@ const MAPPING = {
   'minus.magnifyingglass': 'zoom-out',
   'eye': 'visibility',
   'eye.slash': 'visibility-off',
+  'trash.fill': 'delete',
+  'pencil': 'edit',
 } as const satisfies IconMapping;
 
 /**

@@ -136,7 +136,7 @@ export default function SubstancesScreen() {
         ListEmptyComponent={
           query ? (
             <Text style={[styles.empty, { color: subColor }]}>
-              {`Nothing called "${search.trim()}" here. You can add it yourself, but DoseAngel will have no interaction data for it.`}
+              {`Nothing called "${search.trim()}" here. You can add it yourself, and use the interactions of a similar substance.`}
             </Text>
           ) : undefined
         }
@@ -162,8 +162,7 @@ export default function SubstancesScreen() {
       <TypeEditorModal
         visible={editorVisible}
         initial={null}
-        creatingSubstance
-        onSave={type => addType({ ...type, isSubstance: true })}
+        onSave={addType}
         onClose={() => setEditorVisible(false)}
         isDark={isDark}
       />

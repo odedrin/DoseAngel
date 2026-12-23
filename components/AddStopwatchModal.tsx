@@ -259,11 +259,12 @@ export function AddStopwatchModal({ visible, onClose, isDark, now }: Props) {
   // Precompute worst interaction for each type vs currently active stopwatches
   const warningMap = useMemo(() => {
     const activeTypeIds = typeIdsInInteractionWindow(state.activeStopwatches, state.types, Date.now());
+    const activeTypes = state.types.filter(t => activeTypeIds.includes(t.id));
     const map = new Map<string, InteractionStatus>();
     for (const type of state.types) {
       let worst: Interaction | undefined;
-      for (const activeId of activeTypeIds) {
-        const inter = getInteraction(type.id, activeId);
+      for (const active of activeTypes) {
+        const inter = getInteraction(type, active);
         if (!inter) continue;
         if (!worst || INTERACTION_SEVERITY[inter.status] < INTERACTION_SEVERITY[worst.status]) {
           worst = inter;

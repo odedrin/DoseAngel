@@ -587,7 +587,7 @@
       <p>Substance types are never stored in AsyncStorage — they are always merged from code at hydration time so that bundled data updates automatically when the app is updated.</p>
 
       <h3>Custom types</h3>
-      <p>Custom types appear under <strong>Added by you</strong> in the Substances tab and can be edited or deleted at any time. A plain custom type is created by choosing <strong>Make a custom copy</strong> in the ⋯ menu of any bundled substance to duplicate it (there's no from-scratch editor for the generic Custom section yet). Substances are the exception — see §4.4 — they have their own <strong>+ Add your own</strong> from-scratch flow.</p>
+      <p>Custom types appear under <strong>Added by you</strong> in the Substances tab and can be edited or deleted at any time. Create one from scratch with <strong>+ Add your own</strong> (§4.4), or choose <strong>Make a custom copy</strong> in the ⋯ menu of a bundled substance. All of them are substances (<code>isSubstance</code>). A copy keeps the original's interactions unless changed.</p>
     </section>
 
     <!-- ── 4. Screens ── -->
@@ -638,6 +638,7 @@
 
       <h4>Dose rows and the inline detail</h4>
       <p>Each row in Running now and Scheduled carries a single large action: the eye toggle that shows or hides that dose's curve on the graph. Tapping the row itself expands <code>components/DoseDetail.tsx</code> inline beneath it, and only one row is open at a time, so the screen never grows by more than one block and the graph stays in view. The detail is rendered as a sibling of the row's touchable, not inside it, so taps within it do not collapse it. Edit time and Remove live there rather than in the row: they are far less frequent than hiding, and the row stays readable on a small screen.</p>
+      <p><strong>Swiping a row</strong> (<code>components/SwipeRow.tsx</code>) is a shortcut to the same two actions: left for Remove, right for Edit time. A light swipe leaves the action showing as a button, and dragging past 60% of the row and letting go runs it. Removing this way skips the confirmation, so an <strong>Undo</strong> bar stays for 8 seconds and puts the dose back unchanged. One row is open at a time; scrolling, tapping the row or swiping another closes it. Off in select mode.</p>
       <p>The detail shows when the dose was taken (or, for a plan, when it is scheduled for and whether it is still unconfirmed), the current phase with time left in it and overall progress, the onset/peak/fades/done clock times, and any documented interaction with the other substances still inside their interaction windows. It is deliberately inline rather than a Modal: this app already works around an Android hang when two native Modals overlap, and an expanding row reuses the same LayoutAnimation vocabulary as the section cards.</p>
 
       <h4>Starting a stopwatch: now or another time</h4>
@@ -660,7 +661,7 @@
       <p><strong>A scheduled dose is a plan, not a record.</strong> It carries <code>scheduled: true</code> on <code>ActiveStopwatch</code>, and the Live screen splits the two sections on that flag rather than on the clock. The start time arriving is not evidence the dose was taken, so the entry stays in Scheduled and its countdown flips from "in 25m" to "25m ago" until the user confirms. Until confirmed it contributes nothing to <code>evaluateSum</code>. On the graph it still feeds the projected sum curve (seeing the combination is the point of scheduling), but its own curve is drawn as a ghost: <code>GraphEntry.hypothetical</code> renders one unbroken dotted, faded line in the same style as Plan overlay curves, with no past/future split, since splitting it at "now" would draw the earlier half as something that actually happened. An unconfirmed plan is cleaned up 48h after the time it was set for. Editing the time re-derives the flag: moving a dose into the future makes it a plan again, moving it into the past confirms it. The ELAPSED "since first dose" counter only counts confirmed doses.</p>
       <p><strong>Warnings and scheduled doses.</strong> The interaction and redose checks (<code>computeDoseConflicts</code> in <code>hooks/use-interaction-guard.ts</code>) run whenever a dose is placed on the timeline:</p>
       <ul>
-        <li><strong>Interaction window</strong>: each dose counts for interactions from its start until <code>interactionWindowEnd()</code> (<code>engine/curveEngine.ts</code>): the later of the end of its effect curve and time-to-peak + 3 half-lives (~88% cleared). Half-lives live in <code>halfLifeMs</code> on each substance in <code>constants/substanceDB.ts</code>, with a source comment per entry. Substances without one (alcohol, custom types) use the effect curve only.</li>
+        <li><strong>Interaction window</strong>: each dose counts for interactions from its start until <code>interactionWindowEnd()</code> (<code>engine/curveEngine.ts</code>): the later of the end of its effect curve and time-to-peak + 3 half-lives (~88% cleared). Half-lives live in <code>halfLifeMs</code> on each substance in <code>constants/substanceDB.ts</code>, with a source comment per entry. A user-added substance takes the half-life of the substance whose interactions it uses. Without one (alcohol, or user-added with no interactions chosen) only the effect curve counts.</li>
         <li><strong>Pairs</strong>: two doses warn when their windows overlap. In practice whichever substance is taken first decides how long the pair keeps warning. The same rule applies to starting now, scheduling, and Start now. If the other substance's effects are over but it is still in its window, the dialog says so ("effects have ended, but it's likely still in your system for about Xh").</li>
         <li><strong>Scheduling</strong> confirm button reads "Schedule anyway".</li>
         <li><strong>Interaction badges</strong> in the substance lists also only count doses still inside their window.</li>
@@ -671,7 +672,7 @@
 
       <h4>+ FAB</h4>
       <p>A floating action button in the bottom-right corner, fixed in place regardless of scroll position, opens the <strong>Add Stopwatch</strong> bottom sheet. It lists all types (favorites first, then general, then Substances), may show colored <strong>interaction badges</strong> for known interactions with active stopwatches (see §4.5 for badge icons), and shows a small count pill next to a name when doses of it are running (taken and still in effect; scheduled and finished doses are not counted). Tap <strong>▶ Start</strong> to launch an instance. If the type is a substance with a Caution, Unsafe, or Dangerous interaction and Warning Popups are enabled, a blocking confirmation modal appears first.</p>
-      <p>Tapping a row (hinted by <strong>Details ▾</strong> under the name) expands <code>components/SubstanceQuickInfo.tsx</code> inline, one row at a time: the four phase durations over a proportional bar, then the documented interaction with every other substance that is running, scheduled, or still inside its interaction window. Tap an interaction to read its note. Tracked substances with no data for the pair are named, with a reminder that missing data does not mean safe. <strong>More about ...</strong> opens the substance page (§4.4). Like Combos, this ignores the Interaction Badges toggle.</p>
+      <p>Tapping a row (hinted by <strong>Details ▾</strong> under the name) expands <code>components/SubstanceQuickInfo.tsx</code> inline, one row at a time: the four phase durations over a proportional bar, then the interaction with alcohol and/or cannabis, tracked or not (set in Settings → Harm Reduction; tap for the note, left out if the row is that substance or it is already in the list below, and a pair with no data says so), then the documented interaction with every other substance that is running, scheduled, or still inside its interaction window. Tap an interaction to read its note. Tracked substances with no data for the pair are named, with a reminder that missing data does not mean safe. <strong>More about ...</strong> opens the substance page (§4.4). Like Combos, this ignores the Interaction Badges toggle.</p>
     </section>
 
     <section id="plan-mode">
@@ -759,7 +760,7 @@
       <ul>
         <li><strong>Search</strong> matches names and common nicknames (e.g. "molly" finds MDMA). Results include hidden substances.</li>
         <li><strong>List</strong>: favorites first, then families, then <strong>Added by you</strong>, then a collapsible <strong>Hidden</strong> group. Families, nicknames and the route each timing assumes live in <code>constants/substanceFacts.ts</code>.</li>
-        <li><strong>+ Add your own</strong> opens the full editor. There is no interaction data for substances you add, and their page says so.</li>
+        <li><strong>+ Add your own</strong> opens the full editor. Its Interactions section can apply a bundled substance's interactions to yours. By default there are none, and the substance's page says so.</li>
       </ul>
       <h4>Substance page</h4>
       <p>Tapping a substance, or <strong>More about ...</strong> in an expanded row of the add sheet, opens <code>app/substance/[id].tsx</code>. In order: the curve and phase timings with the route they assume; <strong>What to avoid</strong> (Dangerous and Unsafe combinations with their notes, alcohol even at a lower rating because it is so common (except for cannabis), and redosing before it peaks, marked Caution and left out when the peak comes within 5 minutes); every known interaction by severity, and which substances have no data; and links to the sources. <strong>▶ Start</strong> follows the same prompts and warnings as the add sheet, then returns to Live.</p>
@@ -822,7 +823,7 @@
       <p>The popup only fires for <strong>Caution, Unsafe, and Dangerous</strong> interactions. Low Risk combinations (Synergy, Decrease, No Synergy) are intentionally excluded — they still appear as badges in the type list, but never block you with a popup.</p>
       <p>The popup only appears when <strong>Warning Popups</strong> is enabled in Settings (on by default). A separate <strong>Interaction Badges</strong> toggle controls the badges shown in the type list before you tap Start — the two settings are independent so you can show badges without popups, or vice versa.</p>
 
-      <div class="callout">Interaction data covers substance-to-substance risks only between the 18 bundled profiles. Interactions with unlisted substances or user-created custom types are not checked.</div>
+      <div class="callout">Interaction data covers substance-to-substance risks only between the 18 bundled profiles. A user-added substance is checked only if it was set to use a bundled substance's interactions (<code>interactionsLikeId</code>). Every note shown for it starts with which pair it is based on. Two substances that share the same source show Caution, because they can add up. Anything else is not checked.</div>
 
       <h4>Redose warning</h4>
       <p>A separate, unrelated check: when you tap <strong>▶ Start</strong> (from the Add Stopwatch sheet or a type card) on a type that already has an active instance which hasn't reached its <strong>peak</strong> phase yet (still in onset or comeup), a blocking modal appears showing the type name and how long until that active instance peaks. Two buttons: <strong>Cancel</strong> and <strong>Redose anyway</strong>.</p>
@@ -844,6 +845,7 @@
         <li><strong>Interaction Badges</strong> — toggle (on by default). When enabled, a colored badge appears next to any substance in the Add Stopwatch or Add Plan Entry sheet when that substance has a known interaction with a currently active stopwatch or existing plan entry. The badge icon reflects the interaction type: <strong>⚠</strong> Dangerous/Unsafe/Caution, <strong>↑</strong> Low Risk &amp; Synergy, <strong>↓</strong> Low Risk &amp; Decrease, <strong>▲</strong> Low Risk &amp; No Synergy. When a substance has multiple simultaneous interactions, the most important one is shown (Synergy takes priority over Decrease, which takes priority over No Synergy). Disable to hide all badges while keeping warning popups active.</li>
         <li><strong>Warning Popups</strong> — toggle (on by default). When enabled, a blocking confirmation modal appears before starting a substance stopwatch or adding a plan entry that creates a known interaction. Also controls the persistent Interactions panel at the bottom of the Plan screen. Disable to proceed silently without any blocking dialog.</li>
         <li><strong>Redose Warnings</strong> — toggle (on by default). When enabled, a blocking confirmation modal appears before starting a type that already has an active instance still short of its peak phase. Independent of Warning Popups; applies to any type, not just substances. See §4.5.</li>
+        <li><strong>Always Mention Alcohol</strong> (on by default) and <strong>Always Mention Cannabis</strong> (off by default) — separate toggles for the alcohol and cannabis lines under the times in the add sheet's expanded rows (§4.1). Independent of the badge and popup toggles.</li>
       </ul>
 
       <h4>Graph</h4>
@@ -941,7 +943,7 @@
           <tr><td><strong>Comeup duration</strong></td><td>Minutes for onset-end → peak ramp</td></tr>
           <tr><td><strong>Peak duration</strong></td><td>Minutes held at maximum value</td></tr>
           <tr><td><strong>Offset duration</strong></td><td>Minutes for peak → 0 comedown</td></tr>
-          <tr><td><strong>Peak value</strong></td><td>Maximum value reached at peak</td></tr>
+          <tr><td><strong>Interactions</strong></td><td>None, or the bundled substance whose interactions (and half-life) to use</td></tr>
           <tr><td><strong>Onset end fraction</strong></td><td>Where the onset/comeup boundary sits as a fraction of peak (e.g. 0.35 = 35%). Controls how pronounced the two-stage rise is.</td></tr>
           <tr><td><strong>Onset shape</strong></td><td>Easing for the onset phase</td></tr>
           <tr><td><strong>Comeup shape</strong></td><td>Easing for the comeup phase</td></tr>
@@ -959,6 +961,7 @@
           <tr><td><code>sigmoid</code></td><td>Slow → fast → slow (S-curve)</td><td>Logistic, k=10, normalised</td></tr>
         </tbody>
       </table>
+      <p>Peak height is not editable. Every curve peaks at <code>PEAK_VALUE</code> (100), so substances share one scale on the graph.</p>
       <p>A <strong>live sparkline</strong> in the editor reflects your parameter changes in real time.</p>
     </section>
 
@@ -982,7 +985,7 @@
 <span class="dir">components/</span>
 <span class="file">├── Graph.tsx                 </span><span class="comment">— SVG graph (react-native-svg)</span>
 <span class="file">├── StopwatchCard.tsx         </span><span class="comment">— Card with progress bar</span>
-<span class="file">├── TypeEditorModal.tsx       </span><span class="comment">— Full type create/edit form (name, color, durations, peak value, onset fraction, curve shapes). Used for custom types, duplicating a built-in via Customize, and + Add Substance (creatingSubstance prop tags the result isSubstance)</span>
+<span class="file">├── TypeEditorModal.tsx       </span><span class="comment">— Full type create/edit form (name, interactions, color, durations, onset fraction, curve shapes). Used for + Add your own, custom copies, and editing either</span>
 <span class="file">├── SubstanceDurationEditorModal.tsx</span><span class="comment">— Restricted in-place editor for a bundled substance's phase durations only (name/color/shapes locked). Wheel/drum pickers via TimePickers' DurationPicker</span>
 <span class="file">├── AddStopwatchModal.tsx     </span><span class="comment">— Bottom sheet: start a stopwatch</span>
 <span class="file">├── PhaseTimings.tsx          </span><span class="comment">— Phase durations over a proportional bar, shared by the add sheet and the substance page</span>
@@ -1001,6 +1004,7 @@
 <span class="file">├── RedoseWarningModal.tsx     </span><span class="comment">— Blocking popup shown when starting a type that's already active and hasn't peaked yet. Accepts <code>modal?: boolean</code> for the same nested-overlay use case</span>
 <span class="file">├── InteractionWarnings.tsx    </span><span class="comment">— Persistent warnings panel (rendered in Plan Mode)</span>
 <span class="file">├── StartTimePrompt.tsx        </span><span class="comment">— "When are you taking it?" sheet shown before a dose starts (outside Simple mode): Start now / Pick a time. With <code>scheduledFor</code> set it becomes the confirm sheet for an overdue plan, adding "Took it at HH:MM". Accepts <code>modal?: boolean</code> for the nested-overlay use case</span>
+<span class="file">├── SwipeRow.tsx               </span><span class="comment">— Swipe left for Remove, right for Edit time, on Live rows. PanResponder + Animated, no Reanimated</span>
 <span class="file">├── DoseDetail.tsx             </span><span class="comment">— Inline collapsible detail for one dose on the Live screen: timing, current phase, onset/peak/fades/done clock times, interactions with what else is active, plus Edit time and Remove. Rendered in the row, not in a Modal</span>
 <span class="file">├── SimpleMode.tsx             </span><span class="comment">— Simple mode banner (status + exit), turn-on pill (hidden while on), and the post-first-dose suggestion prompt</span>
 <span class="file">└── TourOverlay.tsx            </span><span class="comment">— First-run spotlight tour overlay: measures a registered target and draws the cutout plus callout</span>
@@ -1044,6 +1048,8 @@
   showInteractionWarnings: boolean;                // toggle for blocking warning popups (default: true)
   showInteractionBadges:   boolean;                // toggle for ⚠ badges in type lists (default: true)
   showRedoseWarnings:      boolean;                // toggle for redose-before-peak warning popups (default: true)
+  alwaysShowAlcohol:       boolean;                // always show the alcohol interaction in the add sheet's details (default: true)
+  alwaysShowCannabis:      boolean;                // same for cannabis (default: false)
   planOverlayMode:         'markers' | 'curves';  // how toggled-on plans appear on the Live screen
   durationOverrides:       Record&lt;string, DurationOverride&gt;; // user-edited phase durations for built-in/substance types, keyed by id
   simpleMode:              boolean;                // pared-down UI for use while under the influence
@@ -1056,8 +1062,9 @@
         <thead><tr><th>Flag</th><th>Meaning</th></tr></thead>
         <tbody>
           <tr><td><code>isBuiltIn?: true</code></td><td>Cannot be deleted, renamed, recolored, or have its curve shapes changed in the UI. Quick and Extended presets, plus all substance types, carry this flag. Substance types additionally allow their phase durations to be edited in place (see <code>durationOverrides</code> above).</td></tr>
-          <tr><td><code>halfLifeMs?: number</code></td><td>Plasma elimination half-life, on substance types only, each with its source in a comment in <code>substanceDB.ts</code>. Drives <code>interactionWindowEnd()</code>, which keeps interaction warnings alive while a substance is still in the body after its felt effects end. Absent means the warning window ends with the effect curve (alcohol, which clears at a roughly constant rate, and custom types).</td></tr>
-          <tr><td><code>isSubstance?: true</code></td><td>Shown in the "Substances" section. Used to identify substance pairs for interaction checks. Set on the 18 bundled profiles (which also carry <code>isBuiltIn</code>) as well as any substance a user creates from scratch via + Add Substance (which does not carry <code>isBuiltIn</code>, and so is fully editable/deletable).</td></tr>
+          <tr><td><code>halfLifeMs?: number</code></td><td>Plasma elimination half-life, on substance types only, each with its source in a comment in <code>substanceDB.ts</code>. Drives <code>interactionWindowEnd()</code>, which keeps interaction warnings alive while a substance is still in the body after its felt effects end. Absent means the warning window ends with the effect curve (alcohol, which clears at a roughly constant rate, and user-added substances with no interactions chosen).</td></tr>
+          <tr><td><code>interactionsLikeId?: string</code></td><td>User-added substances only. Id of the bundled substance whose interactions and half-life apply. <code>getInteraction()</code> resolves it, so every screen follows it.</td></tr>
+          <tr><td><code>isSubstance?: true</code></td><td>Shown in the "Substances" section. Used to identify substance pairs for interaction checks. Set on the 18 bundled profiles (which also carry <code>isBuiltIn</code>) as well as any substance a user creates from scratch via + Add your own or a custom copy (which does not carry <code>isBuiltIn</code>, and so is fully editable/deletable).</td></tr>
         </tbody>
       </table>
 
@@ -1166,7 +1173,7 @@ interface PlanMarker {
         </li>
         <li class="roadmap-item" style="border-left:3px solid var(--teal); display:flex; gap:14px; align-items:flex-start;">
           <span style="color:var(--teal); font-weight:800; flex-shrink:0;">3</span>
-          <div><strong>Simplify type customization screen</strong><p>The current type editor exposes all parameters at once (onset/comeup/peak/offset durations, peak value, onset end fraction, curve shapes per phase), which is overwhelming for new users. Redesign it with a <strong>simple mode</strong> — a small set of high-level controls (e.g. total duration, intensity, speed of onset) that map to sensible underlying parameters automatically — and an <strong>advanced mode</strong> toggle for users who want full control. The live sparkline preview should remain prominent in both modes so changes are immediately visual.</p></div>
+          <div><strong>Simplify type customization screen</strong><p>The current type editor exposes all parameters at once (onset/comeup/peak/offset durations, onset end fraction, curve shapes per phase), which is overwhelming for new users. Redesign it with a <strong>simple mode</strong> — a small set of high-level controls (e.g. total duration, intensity, speed of onset) that map to sensible underlying parameters automatically — and an <strong>advanced mode</strong> toggle for users who want full control. The live sparkline preview should remain prominent in both modes so changes are immediately visual.</p></div>
         </li>
         <li class="roadmap-item" style="border-left:3px solid var(--teal); display:flex; gap:14px; align-items:flex-start;">
           <span style="color:var(--teal); font-weight:800; flex-shrink:0;">4</span>
@@ -1174,7 +1181,7 @@ interface PlanMarker {
         </li>
         <li class="roadmap-item" style="border-left:3px solid var(--teal); display:flex; gap:14px; align-items:flex-start;">
           <span style="color:var(--teal); font-weight:800; flex-shrink:0;">5</span>
-          <div><strong>Onboarding &amp; in-app guidance</strong><p>First-time users currently have no guidance beyond the disclosure screen. Add lightweight onboarding that explains the core loop (track → graph → plan) without being intrusive. Options to explore: a short walkthrough on first launch (skippable), contextual empty-state hints (e.g. "Tap + to start tracking your first substance"), tooltip overlays on key UI elements, and a persistent <strong>How it works</strong> page accessible from Settings. The goal is to make the superposition model and plan/graph features discoverable without requiring users to read external documentation.</p></div>
+          <div><strong>Onboarding &amp; in-app guidance</strong><p><em>For the next tour update:</em> cover the alcohol and cannabis lines in the add sheet's details, and their toggles in Settings. First-time users currently have no guidance beyond the disclosure screen. Add lightweight onboarding that explains the core loop (track → graph → plan) without being intrusive. Options to explore: a short walkthrough on first launch (skippable), contextual empty-state hints (e.g. "Tap + to start tracking your first substance"), tooltip overlays on key UI elements, and a persistent <strong>How it works</strong> page accessible from Settings. The goal is to make the superposition model and plan/graph features discoverable without requiring users to read external documentation.</p></div>
         </li>
         <li class="roadmap-item" style="border-left:3px solid var(--teal); display:flex; gap:14px; align-items:flex-start;">
           <span style="color:var(--teal); font-weight:800; flex-shrink:0;">6</span>
@@ -1232,7 +1239,11 @@ interface PlanMarker {
         </div>
         <div class="roadmap-item">
           <strong>User-defined interactions</strong>
-          <p>Let users add their own interaction/combo entries — severity, description, source note — for pairs not covered by the curated TripSit-sourced INTERACTIONS database. Most relevant for substances created via + Add Substance, which currently have no interaction data at all and won't trigger warnings or show up in Combos. Would need a clear visual distinction from the curated, sourced entries (e.g. an "unverified / self-reported" badge) so users don't mistake a personal note for a vetted harm-reduction source.</p>
+          <p>Let users add their own interaction/combo entries — severity, description, source note — for pairs not covered by the curated TripSit-sourced INTERACTIONS database. Most relevant for substances created via + Add Substance, which can currently only use a bundled substance's interactions as a whole. Would need a clear visual distinction from the curated, sourced entries (e.g. an "unverified / self-reported" badge) so users don't mistake a personal note for a vetted harm-reduction source.</p>
+        </div>
+        <div class="roadmap-item">
+          <strong>Macros (saved combinations)</strong>
+          <p>Start several substances in one go from a saved combination, either made by the user or a common one. Idea: create and edit them in the Substances tab, list them next to substances in the + sheet, and allow them as favorites. <em>Technical notes:</em> <code>computeDoseConflicts</code> only checks one new dose against doses already tracked, so macros need a batch check that also covers the pairs inside the macro and shows one combined warning. Each item can carry a delay from the macro's start; delayed items become scheduled doses that still need confirming. <em>Open questions:</em> whether to ship common combinations at all (it can read as a recommendation), and the user-facing name, since "Combos" is already a tab.</p>
         </div>
         <div class="roadmap-item">
           <strong>Investigate DrugsPRO app for ideas</strong>

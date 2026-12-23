@@ -155,21 +155,21 @@ export default function CheckComboScreen() {
   const getName = (id: string) => state.types.find(t => t.id === id)?.name ?? id;
 
   // Badges vs. the single selected substance — guides picking the second.
+  const findType = (id: string) => state.types.find(t => t.id === id);
   const badgeMap = useMemo(() => {
     const map = new Map<string, InteractionStatus>();
     if (selected.length !== 1) return map;
-    const [primaryId] = selected;
+    const primary = substances.find(s => s.id === selected[0]);
+    if (!primary) return map;
     for (const s of substances) {
-      if (s.id === primaryId) continue;
-      const interaction = getInteraction(primaryId, s.id);
+      const interaction = getInteraction(primary, s);
       if (interaction) map.set(s.id, interaction.status);
     }
     return map;
   }, [selected, substances]);
 
-  const pairInteraction = selected.length === 2
-    ? getInteraction(selected[0], selected[1])
-    : undefined;
+  const [typeA, typeB] = selected.map(findType);
+  const pairInteraction = typeA && typeB ? getInteraction(typeA, typeB) : undefined;
 
   const hint =
     selected.length === 0 ? 'Tap a substance to begin.' :
@@ -275,12 +275,15 @@ export default function CheckComboScreen() {
                 <React.Fragment key={id}>
                   {i > 0 && <Text style={[styles.explainPlus, { color: subColor }]}>+</Text>}
                   <Text style={[styles.explainName, { color: textColor }]}>{getName(id)}</Text>
-                  <TouchableOpacity
-                    hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                    onPress={() => Linking.openURL(psychonautWikiUrl(getName(id)))}
-                  >
-                    <Text style={[styles.explainWiki, { color: subColor }]}>ⓘ</Text>
-                  </TouchableOpacity>
+                  {/* Substances the user added have no page to link to. */}
+                  {findType(id)?.isBuiltIn && (
+                    <TouchableOpacity
+                      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                      onPress={() => Linking.openURL(psychonautWikiUrl(getName(id)))}
+                    >
+                      <Text style={[styles.explainWiki, { color: subColor }]}>ⓘ</Text>
+                    </TouchableOpacity>
+                  )}
                 </React.Fragment>
               ))}
             </View>

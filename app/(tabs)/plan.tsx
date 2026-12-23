@@ -380,7 +380,7 @@ export default function PlanScreen() {
     ),
   ];
 
-  const planInteractionPairs: WarningPair[] = getActiveInteractions(planSubstanceIds)
+  const planInteractionPairs: WarningPair[] = getActiveInteractions(state.types.filter(t => planSubstanceIds.includes(t.id)))
     .sort((a, b) => INTERACTION_SEVERITY[a.interaction.status] - INTERACTION_SEVERITY[b.interaction.status])
     .map(p => ({
       nameA: state.types.find(t => t.id === p.idA)?.name ?? p.idA,

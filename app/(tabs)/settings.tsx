@@ -30,7 +30,7 @@ const SCHEME_OPTIONS: { label: string; value: ColorSchemePreference }[] = [
 export default function SettingsScreen() {
   const colorScheme = useColorScheme() ?? 'light';
   const isDark = colorScheme === 'dark';
-  const { state, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, setPlanOverlayMode, setSimpleMode } = useStopwatch();
+  const { state, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, toggleAlwaysShowAlcohol, toggleAlwaysShowCannabis, setPlanOverlayMode, setSimpleMode } = useStopwatch();
   const { colorSchemePreference, setColorScheme } = useColorSchemePreference();
   const [disclosureVisible, setDisclosureVisible] = useState(false);
   const tour = useTour();
@@ -181,6 +181,40 @@ export default function SettingsScreen() {
             onValueChange={toggleRedoseWarnings}
             trackColor={{ false: isDark ? '#3a3a3c' : '#E5E5EA', true: '#30D158' }}
             thumbColor="#fff"
+          />
+        </View>
+      </View>
+      {/* A separate card, so the one the tour spotlights stays short enough
+          to fit on screen next to its callout. */}
+      <View style={[styles.card, styles.secondCard, { backgroundColor: cardBg }]}>
+        <View style={[styles.row, { borderBottomColor: sepColor }]}>
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: textColor }]}>Always Mention Alcohol</Text>
+            <Text style={[styles.rowSub, { color: subColor }]}>
+              When you tap + and open a substance{"'"}s details, show how it interacts with alcohol, even if you are not tracking alcohol.
+            </Text>
+          </View>
+          <Switch
+            value={state.alwaysShowAlcohol}
+            onValueChange={toggleAlwaysShowAlcohol}
+            trackColor={{ false: isDark ? '#3a3a3c' : '#E5E5EA', true: '#30D158' }}
+            thumbColor="#fff"
+            accessibilityLabel="Always mention alcohol"
+          />
+        </View>
+        <View style={[styles.row, { borderBottomWidth: 0 }]}>
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: textColor }]}>Always Mention Cannabis</Text>
+            <Text style={[styles.rowSub, { color: subColor }]}>
+              The same for cannabis, smoked or edible.
+            </Text>
+          </View>
+          <Switch
+            value={state.alwaysShowCannabis}
+            onValueChange={toggleAlwaysShowCannabis}
+            trackColor={{ false: isDark ? '#3a3a3c' : '#E5E5EA', true: '#30D158' }}
+            thumbColor="#fff"
+            accessibilityLabel="Always mention cannabis"
           />
         </View>
       </View>
@@ -384,6 +418,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
   },
+  secondCard: { marginTop: 12 },
 
   row: {
     flexDirection: 'row',

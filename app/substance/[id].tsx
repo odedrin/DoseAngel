@@ -6,7 +6,7 @@
  */
 
 import React, { useState } from 'react';
-import { Alert, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type TextStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -16,7 +16,7 @@ import { RedoseWarningModal } from '@/components/RedoseWarningModal';
 import { StartTimePrompt } from '@/components/StartTimePrompt';
 import { SubstanceDurationEditorModal } from '@/components/SubstanceDurationEditorModal';
 import { TypeEditorModal } from '@/components/TypeEditorModal';
-import { getInteractionsForSubstance, INTERACTION_COLOR, INTERACTION_SEVERITY } from '@/constants/interactions';
+import { getInteractionsForSubstance, INTERACTION_COLOR, INTERACTION_SEVERITY, type Interaction } from '@/constants/interactions';
 import { SUBSTANCE_FACTS } from '@/constants/substanceFacts';
 import { evaluate, formatDuration, totalDuration } from '@/engine/curveEngine';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -49,6 +49,20 @@ function Curve({ type }: { type: StopwatchType }) {
         </Svg>
       )}
     </View>
+  );
+}
+
+/** An interaction's note, with its highlighted part in bold. */
+function Note({ interaction, style }: { interaction: Interaction; style: StyleProp<TextStyle> }) {
+  const { note, highlight } = interaction;
+  const at = highlight ? note.indexOf(highlight) : -1;
+  if (!highlight || at < 0) return <Text style={style}>{note}</Text>;
+  return (
+    <Text style={style}>
+      {note.slice(0, at)}
+      <Text style={styles.highlight}>{highlight}</Text>
+      {note.slice(at + highlight.length)}
+    </Text>
   );
 }
 
@@ -90,11 +104,8 @@ export default function SubstancePage() {
   const isTimingEdited = !!state.durationOverrides?.[type.id];
   const toPeak = type.onsetDuration + type.comeupDuration;
 
-  const interactions = getInteractionsForSubstance(type.id)
-    .flatMap(({ otherId, interaction }) => {
-      const other = state.types.find(t => t.id === otherId);
-      return other ? [{ other, interaction }] : [];
-    })
+  const interactionSource = state.types.find(t => t.id === type.interactionsLikeId);
+  const interactions = getInteractionsForSubstance(type, state.types)
     .sort((a, b) =>
       INTERACTION_SEVERITY[a.interaction.status] - INTERACTION_SEVERITY[b.interaction.status]
       || a.other.name.localeCompare(b.other.name));
@@ -190,7 +201,7 @@ export default function SubstancePage() {
                       <Text style={[styles.pillText, { color: color ? '#11181C' : textColor }]}>{interaction.status}</Text>
                     </View>
                   </View>
-                  <Text style={[styles.body, { color: textColor }]}>{interaction.note}</Text>
+                  <Note interaction={interaction} style={[styles.body, { color: textColor }]} />
                 </View>
               );
             })}
@@ -215,6 +226,11 @@ export default function SubstancePage() {
         {/* ── Interactions ── */}
         <View style={card}>
           <Text style={sectionTitle}>Interactions</Text>
+          {interactionSource && (
+            <Text style={[styles.body, { color: textColor }]}>
+              {`You chose to use the interactions of ${interactionSource.name}. The real risks of ${type.name} may be different.`}
+            </Text>
+          )}
           {interactions.map(({ other, interaction }) => {
             const open = openNoteId === other.id;
             return (
@@ -230,7 +246,7 @@ export default function SubstancePage() {
                 <View style={styles.pairBody}>
                   <Text style={[styles.body, styles.bold, { color: textColor }]}>{other.name}</Text>
                   <Text style={[styles.status, { color: subColor }]}>{interaction.status}</Text>
-                  {open && <Text style={[styles.body, styles.note, { color: textColor }]}>{interaction.note}</Text>}
+                  {open && <Note interaction={interaction} style={[styles.body, styles.note, { color: textColor }]} />}
                 </View>
                 <Text style={[styles.chevron, { color: subColor }]}>{open ? '▴' : '▾'}</Text>
               </TouchableOpacity>
@@ -241,6 +257,13 @@ export default function SubstancePage() {
               ? `DoseAngel has no interaction data for ${type.name} and will not warn you about combinations. This does not mean they are safe.`
               : `No data with ${unknown.map(t => t.name).join(', ')}, or with anything not in DoseAngel. This does not mean they are safe.`}
           </Text>
+          {!type.isBuiltIn && (
+            <TouchableOpacity onPress={() => setEditing('type')} accessibilityRole="button">
+              <Text style={[styles.link, { color: accent }]}>
+                {interactionSource ? 'Change' : 'Use the interactions of a similar substance'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* ── Sources ── */}
@@ -352,6 +375,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 18, fontWeight: '700' },
   body: { fontSize: 15, lineHeight: 21 },
   bold: { fontWeight: '600' },
+  highlight: { fontWeight: '700' },
   avoid: { borderRadius: 12, padding: 12, gap: 6 },
   avoidHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4 },
   avoidTitle: { fontSize: 17, lineHeight: 22, fontWeight: '700' },

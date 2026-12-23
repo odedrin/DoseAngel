@@ -99,7 +99,7 @@ export function DoseDetail({
       if (!t || !t.isSubstance || !type.isSubstance || t.id === type.id) return [];
       const oStart = now - effectiveElapsed(o, now);
       if (interactionWindowEnd(t, oStart) <= now) return []; // already cleared
-      const interaction = getInteraction(type.id, t.id);
+      const interaction = getInteraction(type, t);
       return interaction ? [{ name: t.name, interaction }] : [];
     })
     .filter((p, i, arr) => arr.findIndex(q => q.name === p.name) === i)

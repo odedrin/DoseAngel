@@ -109,7 +109,7 @@ export function computeDoseConflicts(
     }
 
     if (relevantIds.length > 0) {
-      const rawPairs = getActiveInteractions([typeId, ...relevantIds])
+      const rawPairs = getActiveInteractions([type, ...state.types.filter(t => relevantIds.includes(t.id))])
         .filter(p => p.idA === typeId || p.idB === typeId)
         .filter(p => !p.interaction.status.startsWith('Low Risk'));
 

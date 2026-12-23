@@ -2,8 +2,9 @@
  * SubstanceQuickInfo
  *
  * The inline detail under an expanded row in the Add sheet: how long each
- * phase lasts, and how the substance interacts with everything else that is
- * running, scheduled, or still inside its interaction window.
+ * phase lasts, how it mixes with alcohol and cannabis (tracked or not, as set
+ * in Settings), and how it interacts with everything else that is running,
+ * scheduled, or still inside its interaction window.
  *
  * Shown regardless of state.showInteractionBadges, for the same reason as the
  * Combos tab: the user opened this row specifically to find out.
@@ -17,10 +18,45 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { interactionWindowEnd, totalDuration } from '@/engine/curveEngine';
 import { PhaseTimings } from '@/components/PhaseTimings';
-import { effectiveElapsed } from '@/store/StopwatchContext';
-import { getInteraction, INTERACTION_COLOR, INTERACTION_SEVERITY } from '@/constants/interactions';
+import { effectiveElapsed, useStopwatch } from '@/store/StopwatchContext';
+import { getInteraction, INTERACTION_COLOR, INTERACTION_SEVERITY, type InteractionStatus } from '@/constants/interactions';
 import { formatClock } from '@/utils/formatClock';
 import type { ActiveStopwatch, StopwatchType } from '@/types/models';
+
+const ALCOHOL  = { name: 'alcohol',  variants: [{ id: 'substance-alcohol', label: '' }] };
+const CANNABIS = {
+  name: 'cannabis',
+  variants: [
+    { id: 'substance-cannabis-smoked', label: 'Smoked' },
+    { id: 'substance-cannabis-edible', label: 'Edible' },
+  ],
+};
+
+/**
+ * How `type` interacts with alcohol or cannabis, for the always-shown lines.
+ * Smoked and edible cannabis share one line: the more severe status, with
+ * both notes when they differ. `status` is undefined when there is no data.
+ */
+function commonInteraction(
+  type: StopwatchType,
+  { name, variants }: typeof ALCOHOL,
+  allTypes: StopwatchType[],
+): { name: string; status?: InteractionStatus; note?: string } {
+  const found = variants.flatMap(v => {
+    const other = allTypes.find(t => t.id === v.id);
+    const interaction = other && getInteraction(type, other);
+    return interaction ? [{ ...interaction, label: v.label }] : [];
+  });
+  if (found.length === 0) return { name };
+  const worst = found.reduce((a, b) =>
+    INTERACTION_SEVERITY[b.status] < INTERACTION_SEVERITY[a.status] ? b : a);
+  const sameNote = found.every(f => f.note === found[0].note);
+  return {
+    name,
+    status: worst.status,
+    note: sameNote ? worst.note : found.map(f => `${f.label}: ${f.note}`).join('\n\n'),
+  };
+}
 
 interface Props {
   type: StopwatchType;
@@ -58,6 +94,7 @@ function otherTrackedSubstances(
 }
 
 export function SubstanceQuickInfo({ type, activeStopwatches, allTypes, now, isDark, onOpenPage }: Props) {
+  const { state } = useStopwatch();
   const [openNoteId, setOpenNoteId] = useState<string | null>(null);
 
   const textColor = isDark ? '#ECEDEE' : '#11181C';
@@ -69,16 +106,54 @@ export function SubstanceQuickInfo({ type, activeStopwatches, allTypes, now, isD
     : [];
   const known = others
     .flatMap(o => {
-      const interaction = getInteraction(type.id, o.type.id);
+      const interaction = getInteraction(type, o.type);
       return interaction ? [{ ...o, interaction }] : [];
     })
     .sort((a, b) =>
       INTERACTION_SEVERITY[a.interaction.status] - INTERACTION_SEVERITY[b.interaction.status]);
-  const unknown = others.filter(o => !getInteraction(type.id, o.type.id));
+  const unknown = others.filter(o => !getInteraction(type, o.type));
+
+  // Left out when this is the substance itself, or when it is tracked and so
+  // already in the list below.
+  const common = [
+    ...(state.alwaysShowAlcohol ? [ALCOHOL] : []),
+    ...(state.alwaysShowCannabis ? [CANNABIS] : []),
+  ]
+    .filter(c => !c.variants.some(v => v.id === type.id || others.some(o => o.type.id === v.id)))
+    .map(c => commonInteraction(type, c, allTypes));
 
   return (
     <View style={[styles.root, { borderTopColor: borderCol }]}>
       <PhaseTimings type={type} isDark={isDark} />
+
+      {common.length > 0 && (
+        <View style={styles.interactions}>
+          {common.map(({ name, status, note }) => {
+            const open = openNoteId === name;
+            return (
+              <TouchableOpacity
+                key={name}
+                onPress={() => setOpenNoteId(open ? null : name)}
+                disabled={!note}
+                activeOpacity={0.6}
+                style={styles.pair}
+                accessibilityRole={note ? 'button' : undefined}
+                accessibilityState={note ? { expanded: open } : undefined}
+              >
+                <View style={[styles.pairDot, { backgroundColor: status ? INTERACTION_COLOR[status] : subColor }]} />
+                <View style={styles.pairBody}>
+                  <Text style={[styles.body, { color: textColor }]}>
+                    <Text style={styles.bold}>{`With ${name}`}</Text>
+                    {`  ${status ?? 'No data. This does not mean it is safe.'}`}
+                  </Text>
+                  {open && <Text style={[styles.body, styles.note, { color: textColor }]}>{note}</Text>}
+                </View>
+                {note && <Text style={[styles.pairChevron, { color: subColor }]}>{open ? '▴' : '▾'}</Text>}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
 
       {type.isSubstance && (
         <View style={styles.interactions}>

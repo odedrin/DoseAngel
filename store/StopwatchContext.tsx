@@ -8,7 +8,8 @@ import React, {
 } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { evaluate, interactionWindowEnd, totalDuration } from '@/engine/curveEngine';
-import { DEFAULT_TYPES } from '@/constants/defaultTypes';
+import { DEFAULT_TYPES, PEAK_VALUE } from '@/constants/defaultTypes';
+import { INTERACTION_SOURCES } from '@/constants/interactions';
 import { SUBSTANCE_TYPES } from '@/constants/substanceDB';
 import type { ActiveStopwatch, Plan, PlannedEntry, StopwatchType } from '@/types/models';
 
@@ -72,6 +73,10 @@ export interface AppState {
   showInteractionBadges: boolean;
   /** Whether to warn when starting a type that's already active and hasn't peaked yet. Default: true. */
   showRedoseWarnings: boolean;
+  /** Always show the interaction with alcohol in the add sheet's details, tracked or not. Default: true. */
+  alwaysShowAlcohol: boolean;
+  /** Same for cannabis. Default: false. */
+  alwaysShowCannabis: boolean;
   /** How plans are overlaid on the live graph. Default: 'markers'. */
   planOverlayMode: 'markers' | 'curves';
   /**
@@ -96,6 +101,7 @@ type Action =
   | { type: 'START_STOPWATCH'; payload: { typeId: string; label?: string; startTime?: number; scheduled?: boolean } }
   | { type: 'CONFIRM_STOPWATCH'; payload: { id: string; startTime?: number } }
   | { type: 'STOP_STOPWATCH'; payload: string }
+  | { type: 'RESTORE_STOPWATCH'; payload: { stopwatch: ActiveStopwatch; index: number } }
   | { type: 'PAUSE_STOPWATCH'; payload: { id: string; now: number } }
   | { type: 'RESUME_STOPWATCH'; payload: { id: string; now: number } }
   | { type: 'UPDATE_STOPWATCH_START'; payload: { id: string; newStartTime: number; keepScheduled?: boolean } }
@@ -112,6 +118,8 @@ type Action =
   | { type: 'TOGGLE_INTERACTION_WARNINGS' }
   | { type: 'TOGGLE_INTERACTION_BADGES' }
   | { type: 'TOGGLE_REDOSE_WARNINGS' }
+  | { type: 'TOGGLE_ALWAYS_SHOW_ALCOHOL' }
+  | { type: 'TOGGLE_ALWAYS_SHOW_CANNABIS' }
   | { type: 'SET_PLAN_OVERLAY_MODE'; payload: 'markers' | 'curves' }
   | { type: 'REORDER_TYPES'; payload: string[] }
   | { type: 'HIDE_TYPE'; payload: string }
@@ -131,11 +139,32 @@ const INITIAL_STATE: AppState = {
   showInteractionWarnings: true,
   showInteractionBadges: true,
   showRedoseWarnings: true,
+  alwaysShowAlcohol: true,
+  alwaysShowCannabis: false,
   planOverlayMode: 'markers',
   durationOverrides: {},
   simpleMode: false,
   simpleModePromptDismissed: false,
 };
+
+/**
+ * Fills in what the editor does not ask for on a user-added type. Runs on
+ * every save and on launch, which also repairs types saved by older versions:
+ * those could have any peak height (7 by default, almost flat next to the
+ * bundled 100), and custom copies were not marked as substances, so they
+ * never triggered interaction warnings.
+ */
+function normalizeCustomType(type: StopwatchType): StopwatchType {
+  const source = INTERACTION_SOURCES.find(t => t.id === type.interactionsLikeId);
+  return {
+    ...type,
+    isSubstance: true,
+    peakValue: PEAK_VALUE,
+    interactionsLikeId: source?.id,
+    // Same interactions, so the same time in the body after effects end.
+    halfLifeMs: source?.halfLifeMs,
+  };
+}
 
 function reducer(rawState: AppState, action: Action): AppState {
   // Guard against stale hot-reload state missing newer fields
@@ -146,6 +175,8 @@ function reducer(rawState: AppState, action: Action): AppState {
     showInteractionWarnings: rawState.showInteractionWarnings ?? true,
     showInteractionBadges: rawState.showInteractionBadges ?? true,
     showRedoseWarnings: rawState.showRedoseWarnings ?? true,
+    alwaysShowAlcohol: rawState.alwaysShowAlcohol ?? true,
+    alwaysShowCannabis: rawState.alwaysShowCannabis ?? false,
     planOverlayMode: rawState.planOverlayMode ?? 'markers',
     durationOverrides: rawState.durationOverrides ?? {},
     simpleMode: rawState.simpleMode ?? false,
@@ -156,12 +187,12 @@ function reducer(rawState: AppState, action: Action): AppState {
       return action.payload;
 
     case 'ADD_TYPE':
-      return { ...state, types: [...state.types, action.payload] };
+      return { ...state, types: [...state.types, normalizeCustomType(action.payload)] };
 
     case 'UPDATE_TYPE':
       return {
         ...state,
-        types: state.types.map(t => t.id === action.payload.id ? action.payload : t),
+        types: state.types.map(t => t.id === action.payload.id ? normalizeCustomType(action.payload) : t),
       };
 
     case 'DELETE_TYPE':
@@ -196,6 +227,16 @@ function reducer(rawState: AppState, action: Action): AppState {
         ...state,
         activeStopwatches: state.activeStopwatches.filter(sw => sw.id !== action.payload),
       };
+
+    case 'RESTORE_STOPWATCH': {
+      const { stopwatch, index } = action.payload;
+      // Its substance may have been deleted in the meantime.
+      if (!state.types.some(t => t.id === stopwatch.typeId)) return state;
+      if (state.activeStopwatches.some(sw => sw.id === stopwatch.id)) return state;
+      const activeStopwatches = [...state.activeStopwatches];
+      activeStopwatches.splice(index, 0, stopwatch);
+      return { ...state, activeStopwatches };
+    }
 
     case 'PAUSE_STOPWATCH':
       return {
@@ -277,6 +318,12 @@ function reducer(rawState: AppState, action: Action): AppState {
 
     case 'TOGGLE_REDOSE_WARNINGS':
       return { ...state, showRedoseWarnings: !state.showRedoseWarnings };
+
+    case 'TOGGLE_ALWAYS_SHOW_ALCOHOL':
+      return { ...state, alwaysShowAlcohol: !state.alwaysShowAlcohol };
+
+    case 'TOGGLE_ALWAYS_SHOW_CANNABIS':
+      return { ...state, alwaysShowCannabis: !state.alwaysShowCannabis };
 
     case 'SET_PLAN_OVERLAY_MODE':
       return { ...state, planOverlayMode: action.payload };
@@ -475,10 +522,13 @@ export interface StopwatchContextValue {
    */
   confirmStopwatch: (id: string, startTime?: number) => void;
   stopStopwatch: (id: string) => void;
+  /** Undoes a removal: puts the dose back unchanged, at its old place in the list. */
+  restoreStopwatch: (stopwatch: ActiveStopwatch, index: number) => void;
   pauseStopwatch: (id: string) => void;
   resumeStopwatch: (id: string) => void;
   updateStopwatchStartTime: (id: string, newStartTime: number, keepScheduled?: boolean) => void;
   addType: (type: Omit<StopwatchType, 'id'>) => void;
+  /** Replaces a user-added type. Bundled ones only take duration overrides. */
   updateType: (type: StopwatchType) => void;
   deleteType: (id: string) => void;
   getTypeById: (id: string) => StopwatchType | undefined;
@@ -490,6 +540,8 @@ export interface StopwatchContextValue {
   toggleInteractionWarnings: () => void;
   toggleInteractionBadges: () => void;
   toggleRedoseWarnings: () => void;
+  toggleAlwaysShowAlcohol: () => void;
+  toggleAlwaysShowCannabis: () => void;
   setPlanOverlayMode: (mode: 'markers' | 'curves') => void;
   /** Turns Simple mode on or off. */
   setSimpleMode: (on: boolean) => void;
@@ -537,7 +589,7 @@ export function StopwatchProvider({ children }: { children: React.ReactNode }) {
           ]);
           const customTypes = (saved.types ?? []).filter(
             t => !builtInIds.has(t.id) && !LEGACY_IDS.has(t.id),
-          );
+          ).map(normalizeCustomType);
 
           // Preserve user-defined ordering of built-in and substance types.
           // Re-source data from the bundle (so name/color/curve updates apply),
@@ -624,6 +676,10 @@ export function StopwatchProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'STOP_STOPWATCH', payload: id });
   }, []);
 
+  const restoreStopwatch = useCallback((stopwatch: ActiveStopwatch, index: number) => {
+    dispatch({ type: 'RESTORE_STOPWATCH', payload: { stopwatch, index } });
+  }, []);
+
   const pauseStopwatch = useCallback((id: string) => {
     dispatch({ type: 'PAUSE_STOPWATCH', payload: { id, now: Date.now() } });
   }, []);
@@ -691,6 +747,14 @@ export function StopwatchProvider({ children }: { children: React.ReactNode }) {
 
   const toggleRedoseWarnings = useCallback(() => {
     dispatch({ type: 'TOGGLE_REDOSE_WARNINGS' });
+  }, []);
+
+  const toggleAlwaysShowAlcohol = useCallback(() => {
+    dispatch({ type: 'TOGGLE_ALWAYS_SHOW_ALCOHOL' });
+  }, []);
+
+  const toggleAlwaysShowCannabis = useCallback(() => {
+    dispatch({ type: 'TOGGLE_ALWAYS_SHOW_CANNABIS' });
   }, []);
 
   const setPlanOverlayMode = useCallback((mode: 'markers' | 'curves') => {
@@ -763,9 +827,9 @@ export function StopwatchProvider({ children }: { children: React.ReactNode }) {
   return (
     <StopwatchContext.Provider value={{
       state,
-      startStopwatch, confirmStopwatch, stopStopwatch, pauseStopwatch, resumeStopwatch, updateStopwatchStartTime,
+      startStopwatch, confirmStopwatch, stopStopwatch, restoreStopwatch, pauseStopwatch, resumeStopwatch, updateStopwatchStartTime,
       addType, updateType, deleteType, getTypeById, evaluateSum,
-      toggleFavorite, reorderTypes, hideType, unhideType, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, setPlanOverlayMode,
+      toggleFavorite, reorderTypes, hideType, unhideType, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, toggleAlwaysShowAlcohol, toggleAlwaysShowCannabis, setPlanOverlayMode,
       setSimpleMode, dismissSimpleModePrompt,
       setSubstanceDurations, resetSubstanceDurations,
       addPlan, createPlanWithEntries, renamePlan, deletePlan,

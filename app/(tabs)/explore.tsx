@@ -30,6 +30,7 @@ import { formatOffset } from '@/utils/formatOffset';
 import { formatClock } from '@/utils/formatClock';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { DoseDetail } from '@/components/DoseDetail';
+import { SwipeRow } from '@/components/SwipeRow';
 import { StartTimePrompt } from '@/components/StartTimePrompt';
 import { InteractionWarningModal } from '@/components/InteractionWarningModal';
 import { RedoseWarningModal } from '@/components/RedoseWarningModal';
@@ -37,6 +38,9 @@ import { useInteractionGuard } from '@/hooks/use-interaction-guard';
 import { SimpleModeBanner, SimpleModePill } from '@/components/SimpleMode';
 
 const TICK_MS = 1000;
+
+// How long the Undo bar stays after a dose is removed by swiping.
+const UNDO_MS = 8000;
 
 
 // Onboarding tour: synthetic ids for illustrative demo data. Several tour
@@ -50,7 +54,7 @@ const TOUR_DEMO_PLAN_ID = '__tour_demo_plan__';
 export default function LiveGraphScreen() {
   const colorScheme = useColorScheme() ?? 'light';
   const isDark = colorScheme === 'dark';
-  const { state, stopStopwatch, updateStopwatchStartTime, confirmStopwatch } = useStopwatch();
+  const { state, stopStopwatch, restoreStopwatch, updateStopwatchStartTime, confirmStopwatch } = useStopwatch();
   // Guards "Start now" on a scheduled dose (it may now collide with a
   // running dose of the same substance, or with a new set of overlaps).
   const startNowGuard = useInteractionGuard();
@@ -247,6 +251,30 @@ export default function LiveGraphScreen() {
     ]);
   }, [stopStopwatch]);
 
+  // ── Swipe actions ───────────────────────────────────────────────────────
+  // Only one row stays swiped open at a time.
+  const [swipedId, setSwipedId] = useState<string | null>(null);
+  const closeSwiped = useCallback(() => setSwipedId(null), []);
+
+  // Swiping skips the "are you sure" step, so it can be undone instead: a
+  // dose removed by accident would silently stop triggering warnings.
+  const [removed, setRemoved] = useState<{ stopwatch: ActiveStopwatch; index: number; name: string } | null>(null);
+  const handleSwipeRemove = (id: string) => {
+    const index = state.activeStopwatches.findIndex(sw => sw.id === id);
+    const stopwatch = state.activeStopwatches[index];
+    if (!stopwatch) return;
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    stopStopwatch(id);
+    setSwipedId(null);
+    setRemoved({ stopwatch, index, name: state.types.find(t => t.id === stopwatch.typeId)?.name ?? 'Dose' });
+  };
+
+  useEffect(() => {
+    if (!removed) return;
+    const t = setTimeout(() => setRemoved(null), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [removed]);
+
   // ── Multi-select handlers ────────────────────────────────────────────────
   const handleLongPress = useCallback((id: string) => {
     setIsSelectMode(true);
@@ -294,6 +322,7 @@ export default function LiveGraphScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        onScrollBeginDrag={closeSwiped}
       >
 
         {/* ── Screen headline ── */}
@@ -492,6 +521,15 @@ export default function LiveGraphScreen() {
                     isSelected && { backgroundColor: isDark ? '#1C2B2B' : '#E8F8F7' },
                   ]}
                 >
+                <SwipeRow
+                  backgroundColor={isSelected ? (isDark ? '#1C2B2B' : '#E8F8F7') : cardBg}
+                  onEdit={() => setEditingId(sw.id)}
+                  onRemove={() => handleSwipeRemove(sw.id)}
+                  active={swipedId === sw.id}
+                  onActivate={() => setSwipedId(sw.id)}
+                  onClose={closeSwiped}
+                  disabled={isDemo || isSelectMode}
+                >
                 <TouchableOpacity
                   style={[
                     styles.legendRow,
@@ -560,6 +598,7 @@ export default function LiveGraphScreen() {
                     </TouchableOpacity>
                   )}
                 </TouchableOpacity>
+                </SwipeRow>
 
                 {isExpanded && (
                   <View style={styles.detailWrap}>
@@ -615,6 +654,14 @@ export default function LiveGraphScreen() {
 
                 return (
                   <View key={sw.id}>
+                  <SwipeRow
+                    backgroundColor={cardBg}
+                    onEdit={() => setEditingId(sw.id)}
+                    onRemove={() => handleSwipeRemove(sw.id)}
+                    active={swipedId === sw.id}
+                    onActivate={() => setSwipedId(sw.id)}
+                    onClose={closeSwiped}
+                  >
                   <TouchableOpacity
                     style={[styles.schedRow, isHiddenFromGraph && styles.legendRowHidden]}
                     onPress={() => toggleExpanded(sw.id)}
@@ -682,6 +729,7 @@ export default function LiveGraphScreen() {
                       </TouchableOpacity>
                     </View>
                   </TouchableOpacity>
+                  </SwipeRow>
 
                   {isExpanded && (
                     <View style={styles.detailWrap}>
@@ -715,6 +763,29 @@ export default function LiveGraphScreen() {
       >
         <Text style={styles.fabText}>+</Text>
       </TouchableOpacity>
+
+      {/* Undo for a dose removed by swiping */}
+      {removed && (
+        <View
+          style={[styles.undoBar, { backgroundColor: isDark ? '#ECEDEE' : '#11181C' }]}
+          accessibilityLiveRegion="polite"
+        >
+          <Text style={[styles.undoText, { color: isDark ? '#11181C' : '#fff' }]} numberOfLines={1}>
+            {`${removed.name} removed`}
+          </Text>
+          <TouchableOpacity
+            onPress={() => {
+              restoreStopwatch(removed.stopwatch, removed.index);
+              setRemoved(null);
+            }}
+            style={styles.undoBtn}
+            accessibilityRole="button"
+            accessibilityLabel={`Undo removing ${removed.name}`}
+          >
+            <Text style={[styles.undoBtnText, { color: isDark ? '#0a7ea4' : '#4ECDC4' }]}>Undo</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Edit start-time modal */}
       <EditStopwatchStartModal
@@ -1047,6 +1118,20 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 8,
   },
+  undoBar: {
+    position: 'absolute',
+    left: 16,
+    right: 84, // clear of the FAB
+    bottom: 24,
+    height: 52,
+    borderRadius: 14,
+    paddingLeft: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  undoText: { flex: 1, fontSize: 15, fontWeight: '500' },
+  undoBtn: { height: 52, paddingHorizontal: 16, justifyContent: 'center' },
+  undoBtnText: { fontSize: 16, fontWeight: '700' },
   fabText: { color: '#fff', fontSize: 26, fontWeight: '300', lineHeight: 30 },
   rowActions: {
     flexDirection: 'row',
