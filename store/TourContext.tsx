@@ -14,7 +14,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 
-export type TourTab = 'explore' | 'plan' | 'interactions' | 'settings';
+export type TourTab = 'explore' | 'substances' | 'interactions' | 'settings';
 
 export type TourStep = {
   id: string;
@@ -70,18 +70,11 @@ export const TOUR_STEPS: TourStep[] = [
     body: "Tap any dose in this list to drop its curve off the graph above, or tap it again to bring it back. Useful when you're tracking several things and only want to focus on one or two. Hide All / Show All does it for everything at once.",
   },
   {
-    id: 'plan-chips',
-    tab: 'plan',
-    targetId: 'plan.chips',
-    title: 'Plan ahead',
-    body: "Reduce uncertainty by planning ahead: build a plan, and DoseAngel will help you avoid dangerous combinations and time your doses correctly.",
-  },
-  {
-    id: 'live-plan-preview',
-    tab: 'explore',
-    targetId: 'live.planToggle',
-    title: 'Preview it on Live',
-    body: "Once a plan exists, tap it here to preview it on this graph, showing exactly when you plan to take each dose. Want the full predicted curve instead of just the start time? Switch to Full curve under Settings, Plan overlay.",
+    id: 'substances-intro',
+    tab: 'substances',
+    targetId: 'substances.search',
+    title: 'Look it up first',
+    body: 'Find any substance here to see how long it lasts, what to avoid, and how it interacts with others. You can also adjust its timing or add your own.',
   },
   {
     id: 'combos-intro',
@@ -95,7 +88,7 @@ export const TOUR_STEPS: TourStep[] = [
     tab: 'settings',
     targetId: 'settings.harmReduction',
     title: 'Settings',
-    body: "Toggles live here for interaction warnings, redose alerts, your substance library, graph overlays, and appearance. You can also replay this tour anytime from the About section.",
+    body: "Toggles live here for interaction warnings, redose alerts, and appearance. You can also replay this tour anytime from the About section.",
   },
 ];
 

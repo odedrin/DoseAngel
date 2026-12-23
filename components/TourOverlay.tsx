@@ -35,7 +35,7 @@ export type Rect = { x: number; y: number; width: number; height: number };
 
 const TAB_PATH: Record<TourTab, string> = {
   explore: '/explore',
-  plan: '/plan',
+  substances: '/substances',
   interactions: '/interactions',
   settings: '/settings',
 };
@@ -43,7 +43,7 @@ const TAB_PATH: Record<TourTab, string> = {
 // Matches the tour targets registered on each tab icon in app/(tabs)/_layout.tsx.
 const TAB_TARGET_ID: Record<TourTab, string> = {
   explore: 'tab.explore',
-  plan: 'tab.plan',
+  substances: 'tab.substances',
   interactions: 'tab.interactions',
   settings: 'tab.settings',
 };

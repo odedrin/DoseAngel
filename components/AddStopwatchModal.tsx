@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Linking,
+  LayoutAnimation,
   Modal,
   SectionList,
   StyleSheet,
@@ -9,15 +9,13 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-
-function psychonautWikiUrl(name: string): string {
-  const slug = name.replace(/\s*\(.*?\)\s*/g, '').trim();
-  return `https://psychonautwiki.org/wiki/${encodeURIComponent(slug)}`;
-}
-import { typeIdsInInteractionWindow, useStopwatch } from '@/store/StopwatchContext';
+import { useRouter } from 'expo-router';
+import { effectiveElapsed, typeIdsInInteractionWindow, useStopwatch } from '@/store/StopwatchContext';
 import { InteractionWarningModal } from '@/components/InteractionWarningModal';
 import { RedoseWarningModal } from '@/components/RedoseWarningModal';
 import { StartTimePrompt } from '@/components/StartTimePrompt';
+import { SubstanceQuickInfo } from '@/components/SubstanceQuickInfo';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Callout, SpotlightMask, useTourTargetRect } from '@/components/TourOverlay';
 import { useInteractionGuard } from '@/hooks/use-interaction-guard';
 import { useTour } from '@/store/TourContext';
@@ -29,7 +27,7 @@ import {
   type Interaction,
   type InteractionStatus,
 } from '@/constants/interactions';
-import type { StopwatchType } from '@/types/models';
+import type { ActiveStopwatch, StopwatchType } from '@/types/models';
 import { formatDuration, totalDuration } from '@/engine/curveEngine';
 
 // How long to wait after the tour asks this sheet to open before actually
@@ -38,10 +36,19 @@ import { formatDuration, totalDuration } from '@/engine/curveEngine';
 // native Modal at a time.
 const TOUR_OPEN_DELAY_MS = 380;
 
+// Let the expand animation settle before measuring whether the opened row
+// still fits in the list.
+const EXPAND_SETTLE_MS = 320;
+
+// Time for the sheet's slide-out before navigating to a substance's page.
+const CLOSE_SHEET_MS = 300;
+
 interface Props {
   visible: boolean;
   onClose: () => void;
   isDark: boolean;
+  /** Current wall-clock time in ms, ticked by the Live screen. */
+  now: number;
 }
 
 function TypeRow({
@@ -51,6 +58,14 @@ function TypeRow({
   warningStatus,
   isFavorite,
   onToggleFavorite,
+  runningCount,
+  expanded,
+  onToggleExpanded,
+  onExpandedLayout,
+  activeStopwatches,
+  allTypes,
+  now,
+  onOpenPage,
   tourTargetId,
 }: {
   item: StopwatchType;
@@ -59,6 +74,16 @@ function TypeRow({
   warningStatus?: InteractionStatus;
   isFavorite: boolean;
   onToggleFavorite: (typeId: string) => void;
+  /** Doses of this type taken and not finished yet. Hidden when 0. */
+  runningCount: number;
+  expanded: boolean;
+  onToggleExpanded: (typeId: string) => void;
+  /** Called with the row's view once it has expanded, to scroll it into view. */
+  onExpandedLayout: (row: React.ComponentRef<typeof View>) => void;
+  activeStopwatches: ActiveStopwatch[];
+  allTypes: StopwatchType[];
+  now: number;
+  onOpenPage: (typeId: string) => void;
   /**
    * When set, this row's star registers itself as a tour target under this
    * id (see `live.favoriteStar` in TOUR_STEPS) — used for exactly one row
@@ -75,13 +100,48 @@ function TypeRow({
   const warningColor = warningStatus ? INTERACTION_COLOR[warningStatus] : undefined;
   const starRef = useTourTarget(tourTargetId ?? `_unused:${item.id}`);
 
+  const rowRef = useRef<React.ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (!expanded) return;
+    const t = setTimeout(() => {
+      if (rowRef.current) onExpandedLayout(rowRef.current);
+    }, EXPAND_SETTLE_MS);
+    return () => clearTimeout(t);
+  }, [expanded, onExpandedLayout]);
+
   return (
-    <View style={[styles.row, { backgroundColor: rowBg, borderColor: border }]}>
+    <View
+      ref={rowRef}
+      collapsable={false}
+      style={[styles.rowWrap, { backgroundColor: rowBg, borderColor: border }]}
+    >
+    {/* The detail is a sibling of this touchable, not a child, so taps
+        inside it don't collapse the row (same as the Live screen's rows). */}
+    <TouchableOpacity
+      style={styles.row}
+      onPress={() => onToggleExpanded(item.id)}
+      activeOpacity={0.6}
+      accessibilityState={{ expanded }}
+    >
       <View style={[styles.dot, { backgroundColor: item.color }]} />
       <View style={styles.rowInfo}>
-        <Text style={[styles.rowName, { color: textColor }]}>{item.name}</Text>
+        <View style={styles.nameLine}>
+          <Text style={[styles.rowName, { color: textColor }]}>{item.name}</Text>
+          {runningCount > 0 && (
+            <View
+              style={[styles.countPill, { borderColor: item.color, backgroundColor: item.color + '22' }]}
+              accessible
+              accessibilityLabel={`${runningCount} running`}
+            >
+              <IconSymbol name="waveform.path.ecg" size={12} color={textColor} />
+              <Text style={[styles.countText, { color: textColor }]}>{runningCount}</Text>
+            </View>
+          )}
+        </View>
         <Text style={[styles.rowMeta, { color: subColor }]}>
           {formatDuration(totalDuration(item))}
+          {'  ·  '}
+          <Text style={[styles.detailsHint, { color: textColor }]}>{expanded ? 'Details ▴' : 'Details ▾'}</Text>
         </Text>
       </View>
       <TouchableOpacity
@@ -109,20 +169,23 @@ function TypeRow({
       >
         <Text style={styles.startText}>▶ Start</Text>
       </TouchableOpacity>
+    </TouchableOpacity>
 
-      {item.isSubstance && (
-        <TouchableOpacity
-          onPress={() => Linking.openURL(psychonautWikiUrl(item.name))}
-          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-        >
-          <Text style={[styles.wikiLink, { color: subColor }]}>↗</Text>
-        </TouchableOpacity>
-      )}
+    {expanded && (
+      <SubstanceQuickInfo
+        type={item}
+        activeStopwatches={activeStopwatches}
+        allTypes={allTypes}
+        now={now}
+        isDark={isDark}
+        onOpenPage={() => onOpenPage(item.id)}
+      />
+    )}
     </View>
   );
 }
 
-export function AddStopwatchModal({ visible, onClose, isDark }: Props) {
+export function AddStopwatchModal({ visible, onClose, isDark, now }: Props) {
   const { state, toggleFavorite } = useStopwatch();
   const {
     handleStart, handleStartAt, pendingType, warningPairs,
@@ -132,6 +195,46 @@ export function AddStopwatchModal({ visible, onClose, isDark }: Props) {
 
   // Type awaiting the "start now or another time?" choice (full mode only).
   const [timePromptType, setTimePromptType] = useState<StopwatchType | null>(null);
+
+  // One row open at a time, so the list stays scannable.
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const toggleExpanded = useCallback((id: string) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setExpandedId(prev => (prev === id ? null : id));
+  }, []);
+
+  // Let this sheet finish closing before the page slides in over Live.
+  const router = useRouter();
+  const openPage = useCallback((id: string) => {
+    onClose();
+    setTimeout(() => router.push({ pathname: '/substance/[id]', params: { id } }), CLOSE_SHEET_MS);
+  }, [onClose, router]);
+
+  // Opening a row near the bottom would put its detail below the fold, so
+  // scroll just far enough to show it. Never past the row's own top.
+  const listRef = useRef<SectionList<StopwatchType, { title: string; data: StopwatchType[] }>>(null);
+  const listWrapRef = useRef<React.ComponentRef<typeof View>>(null);
+  const scrollYRef = useRef(0);
+  const revealRow = useCallback((row: React.ComponentRef<typeof View>) => {
+    listWrapRef.current?.measureInWindow((_lx, listY, _lw, listH) => {
+      row.measureInWindow((_rx, rowY, _rw, rowH) => {
+        const overflow = rowY + rowH - (listY + listH);
+        if (overflow <= 0) return;
+        const delta = Math.min(overflow + 8, rowY - listY);
+        listRef.current?.getScrollResponder()?.scrollTo({ y: scrollYRef.current + delta, animated: true });
+      });
+    });
+  }, []);
+
+  // Doses taken and still in effect. Scheduled ones are not running yet, and
+  // finished ones can stay listed for 48h, so neither counts.
+  const runningCounts = new Map<string, number>();
+  for (const sw of state.activeStopwatches) {
+    if (sw.scheduled) continue;
+    const type = state.types.find(t => t.id === sw.typeId);
+    if (!type || effectiveElapsed(sw, now) >= totalDuration(type)) continue;
+    runningCounts.set(type.id, (runningCounts.get(type.id) ?? 0) + 1);
+  }
 
   // Onboarding tour: the "Mark a favorite" step spotlights the real star on
   // the first row of this sheet, so it needs to be able to open the sheet
@@ -177,6 +280,7 @@ export function AddStopwatchModal({ visible, onClose, isDark }: Props) {
     if (!effectiveVisible) {
       onCancel();
       setTimePromptType(null);
+      setExpandedId(null);
     }
   }, [effectiveVisible]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -258,7 +362,11 @@ export function AddStopwatchModal({ visible, onClose, isDark }: Props) {
         <View style={[styles.handle, { backgroundColor: handleColor }]} />
         <Text style={[styles.title, { color: textColor }]}>Start a Stopwatch</Text>
 
+        <View ref={listWrapRef} collapsable={false} style={styles.listWrap}>
         <SectionList
+          ref={listRef}
+          onScroll={e => { scrollYRef.current = e.nativeEvent.contentOffset.y; }}
+          scrollEventThrottle={16}
           sections={sections}
           keyExtractor={item => item.id}
           showsVerticalScrollIndicator={false}
@@ -279,10 +387,19 @@ export function AddStopwatchModal({ visible, onClose, isDark }: Props) {
               warningStatus={state.showInteractionBadges ? warningMap.get(item.id) : undefined}
               isFavorite={favIds.has(item.id)}
               onToggleFavorite={toggleFavorite}
+              runningCount={runningCounts.get(item.id) ?? 0}
+              expanded={expandedId === item.id}
+              onToggleExpanded={toggleExpanded}
+              onExpandedLayout={revealRow}
+              activeStopwatches={state.activeStopwatches}
+              allTypes={state.types}
+              now={now}
+              onOpenPage={openPage}
               tourTargetId={item.id === firstItemId ? 'live.favoriteStar' : undefined}
             />
           )}
         />
+        </View>
       </View>
 
       {/* Interaction and redose warnings — rendered as absoluteFill overlays inside
@@ -385,15 +502,43 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     paddingHorizontal: 2,
   },
+  listWrap: {
+    flexShrink: 1,
+  },
+  rowWrap: {
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginBottom: 8,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    marginBottom: 8,
     gap: 10,
+  },
+  nameLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    columnGap: 6,
+    rowGap: 2,
+  },
+  countPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  countText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  detailsHint: {
+    fontWeight: '600',
   },
   dot: {
     width: 10,
@@ -437,10 +582,6 @@ const styles = StyleSheet.create({
   startText: {
     color: '#fff',
     fontSize: 13,
-    fontWeight: '600',
-  },
-  wikiLink: {
-    fontSize: 16,
     fontWeight: '600',
   },
 });

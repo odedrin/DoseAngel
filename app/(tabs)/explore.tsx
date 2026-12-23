@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { PLANS_ENABLED } from '@/constants/features';
 import { Colors } from '@/constants/theme';
 import { effectiveElapsed, useStopwatch } from '@/store/StopwatchContext';
 import {
@@ -307,7 +308,7 @@ export default function LiveGraphScreen() {
         </View>
 
         {/* ── Container: Overlay plans (moved to top, only when plans exist) ── */}
-        {(displayPlans.length > 0) && (
+        {PLANS_ENABLED && displayPlans.length > 0 && (
           <View ref={planTourRef} style={[styles.overlayCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
             <Text style={[styles.overlayLabel, { color: subColor }]}>Overlay plans</Text>
             <ScrollView
@@ -771,6 +772,7 @@ export default function LiveGraphScreen() {
       <AddStopwatchModal
         visible={addVisible}
         isDark={isDark}
+        now={now}
         onClose={() => setAddVisible(false)}
       />
 

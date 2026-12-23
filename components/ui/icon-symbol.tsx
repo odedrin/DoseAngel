@@ -27,6 +27,8 @@ const MAPPING = {
   'slider.horizontal.3': 'tune',
   'gearshape.fill': 'settings',
   'exclamationmark.triangle.fill': 'warning',
+  'book.fill': 'menu-book',
+  'magnifyingglass': 'search',
   'eye': 'visibility',
   'eye.slash': 'visibility-off',
 } as const satisfies IconMapping;

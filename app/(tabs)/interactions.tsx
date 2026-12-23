@@ -1,5 +1,5 @@
 /**
- * Check a Combo — one of the four permanent tabs (Live, Plan, Combos,
+ * Check a Combo — one of the four permanent tabs (Live, Substances, Combos,
  * Settings). A dedicated substance-vs-substance comparison tool: tap one
  * substance to see interaction badges on every other substance, tap a
  * second to see the full explanation in the card below.
@@ -10,7 +10,7 @@
  *
  * IMPORTANT: badges here are shown unconditionally, ignoring
  * state.showInteractionBadges. That toggle only controls the incidental
- * badges shown in the Add Stopwatch / Substances Library lists — this
+ * badges shown in the Add Stopwatch sheet — this
  * screen's entire purpose is checking combinations, so hiding badges here
  * would defeat the point even if the user has turned them off elsewhere.
  */
@@ -36,6 +36,7 @@ import {
 } from '@/constants/interactions';
 import type { StopwatchType } from '@/types/models';
 import { useTourTarget } from '@/store/tourTargets';
+import { psychonautWikiUrl } from '@/utils/psychonautWikiUrl';
 import { useTour } from '@/store/TourContext';
 
 // Onboarding tour: the "Check a combo" step shows a real worked example
@@ -59,12 +60,6 @@ function badgeIcon(status: InteractionStatus): string {
        : status === 'Low Risk & Decrease'   ? '↓'
        : status === 'Low Risk & No Synergy' ? '▲'
        : '⚠';
-}
-
-/** Derive the PsychonautWiki article URL from a substance name. */
-function psychonautWikiUrl(name: string): string {
-  const slug = name.replace(/\s*\(.*?\)\s*/g, '').trim();
-  return `https://psychonautwiki.org/wiki/${encodeURIComponent(slug)}`;
 }
 
 export default function CheckComboScreen() {

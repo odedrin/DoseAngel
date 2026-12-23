@@ -16,7 +16,7 @@ import { useColorSchemePreference } from '@/store/ColorSchemeContext';
 import type { ColorSchemePreference } from '@/store/ColorSchemeContext';
 import { useStopwatch } from '@/store/StopwatchContext';
 import { DisclosureModal } from '@/components/DisclosureModal';
-import { TypesSection } from '@/components/TypesSection';
+import { PLANS_ENABLED } from '@/constants/features';
 import { useTour } from '@/store/TourContext';
 import { useTourTarget } from '@/store/tourTargets';
 import { SimpleModeBanner, confirmExitSimpleMode } from '@/components/SimpleMode';
@@ -33,7 +33,6 @@ export default function SettingsScreen() {
   const { state, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, setPlanOverlayMode, setSimpleMode } = useStopwatch();
   const { colorSchemePreference, setColorScheme } = useColorSchemePreference();
   const [disclosureVisible, setDisclosureVisible] = useState(false);
-  const [typesExpanded, setTypesExpanded] = useState(false);
   const tour = useTour();
 
   // Onboarding tour target — see store/TourContext.tsx for the step copy.
@@ -57,11 +56,6 @@ export default function SettingsScreen() {
   const subColor  = isDark ? '#9BA1A6' : '#687076';
   const sepColor  = isDark ? '#2A2D2F' : '#E5E5EA';
 
-  const visibleTypeCount = state.types.filter(t => !t.hidden).length;
-
-  // ── Scroll content is built as an array so the sticky index for the
-  // Types toggle is computed from its position, not hardcoded — it can't
-  // go stale if a block above it is reordered or removed later.
   const blocks: React.ReactNode[] = [];
 
   blocks.push(
@@ -193,40 +187,8 @@ export default function SettingsScreen() {
     </View>,
   );
 
-  // Types — sticky toggle. The index is captured immediately after pushing
-  // this block, so stickyHeaderIndices always points at the right element.
-  blocks.push(
-    <View key="types-toggle" style={[styles.typesToggleWrap, { backgroundColor: bgColor }]}>
-      <Text style={[styles.groupLabel, { color: subColor, marginBottom: 6 }]}>Substances Library</Text>
-      <TouchableOpacity
-        style={[styles.typesToggleCard, { backgroundColor: cardBg }]}
-        onPress={() => setTypesExpanded(e => !e)}
-        activeOpacity={0.7}
-      >
-        <View style={styles.rowText}>
-          <Text style={[styles.rowTitle, { color: textColor }]}>Manage</Text>
-          <Text style={[styles.rowSub, { color: subColor }]}>
-            {visibleTypeCount} type{visibleTypeCount !== 1 ? 's' : ''} configured
-          </Text>
-        </View>
-        <Text style={[styles.typesChevron, { color: subColor }]}>
-          {typesExpanded ? '▲' : '▼'}
-        </Text>
-      </TouchableOpacity>
-    </View>,
-  );
-  const typesStickyIndex = blocks.length - 1;
-
-  if (typesExpanded) {
-    blocks.push(
-      <View key="types-body">
-        <TypesSection isDark={isDark} />
-      </View>,
-    );
-  }
-
-  // Graph
-  blocks.push(
+  // Graph (only holds the plan overlay setting)
+  if (PLANS_ENABLED) blocks.push(
     <View key="graph">
       <Text style={[styles.groupLabel, { color: subColor }]}>Graph</Text>
       <View style={[styles.card, { backgroundColor: cardBg }]}>
@@ -377,7 +339,6 @@ export default function SettingsScreen() {
         ref={scrollRef}
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
-        stickyHeaderIndices={[typesStickyIndex]}
       >
         {blocks}
       </ScrollView>
@@ -474,24 +435,6 @@ const styles = StyleSheet.create({
   },
   segmentTextActive: {
     fontWeight: '600',
-  },
-
-  // Types sticky toggle
-  typesToggleWrap: {
-    paddingBottom: 2,
-  },
-  typesToggleCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginHorizontal: 16,
-    borderRadius: 12,
-    padding: 16,
-    gap: 12,
-  },
-  typesChevron: {
-    fontSize: 12,
-    opacity: 0.6,
   },
 
   disclaimer: {

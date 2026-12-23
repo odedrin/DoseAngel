@@ -17,7 +17,7 @@ export default function TabLayout() {
   // second highlight around whichever tab a step lives on. See
   // store/TourContext.tsx (TAB_TARGET_ID) and components/TourOverlay.tsx.
   const exploreTabRef = useTourTarget('tab.explore');
-  const planTabRef = useTourTarget('tab.plan');
+  const substancesTabRef = useTourTarget('tab.substances');
   const interactionsTabRef = useTourTarget('tab.interactions');
   const settingsTabRef = useTourTarget('tab.settings');
 
@@ -49,13 +49,18 @@ export default function TabLayout() {
           ),
         }}
       />
+      {/* Plan mode is off for now, see constants/features.ts */}
       <Tabs.Screen
         name="plan"
+        options={{ href: null }}
+      />
+      <Tabs.Screen
+        name="substances"
         options={{
-          title: 'Plan',
+          title: 'Substances',
           tabBarIcon: ({ color }) => (
-            <View ref={planTabRef}>
-              <IconSymbol size={26} name="calendar" color={color} />
+            <View ref={substancesTabRef}>
+              <IconSymbol size={26} name="book.fill" color={color} />
             </View>
           ),
         }}
