@@ -1,22 +1,24 @@
 /**
  * DoseTimePicker
  *
- * Sets a dose's start time by one of three anchors, matching Plan mode:
+ * Sets a dose's start time by one of three anchors:
  *   Start at: the clock time the dose starts
  *   Peak at:  the clock time its peak begins
- *   Comedown: the clock time it has faded to a chosen % of its peak
+ *   Comedown: the clock time it has faded to a chosen % of its peak, set with
+ *             the % buttons and wheels or by dragging the curve
  *
  * Used by StartTimePrompt and EditStopwatchStartModal. The caller owns one
- * value, the absolute start time. The anchor's clock time is always derived
+ * value, the absolute start time. The anchors' clock times are always derived
  * from it, so switching tabs re-describes the same dose instead of moving
  * it, and an anchor that falls after midnight lands on the right day.
  *
- * Mount it when the picker opens: the anchor resets to "Start at" and the
+ * Mount it when the picker opens: the anchor resets to the start and the
  * meaning of "Today" is fixed at mount.
  */
 
 import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { DoseCurve } from '@/components/DoseCurve';
 import {
   ClockPicker,
   type ClockPickerHandle,
@@ -29,13 +31,18 @@ import type { StopwatchType } from '@/types/models';
 import { formatClock } from '@/utils/formatClock';
 import { formatOffset } from '@/utils/formatOffset';
 
-export type AnchorMode = 'start' | 'peak' | 'comedown';
+type AnchorMode = 'start' | 'peak' | 'comedown';
+type ComedownInput = 'wheels' | 'curve';
 
 const DAY_MS = 86_400_000;
 const MODES: { key: AnchorMode; label: string }[] = [
   { key: 'start',    label: 'Start at' },
   { key: 'peak',     label: 'Peak at'  },
   { key: 'comedown', label: 'Comedown' },
+];
+const COMEDOWN_INPUTS: { key: ComedownInput; label: string }[] = [
+  { key: 'wheels', label: 'Set numbers' },
+  { key: 'curve',  label: 'Drag curve'  },
 ];
 
 /**
@@ -84,23 +91,29 @@ export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function D
   { type, startMs, onChange, now, isDark, notTakenYet = false },
   ref,
 ) {
-  const [mode, setMode]   = useState<AnchorMode>('start');
-  const [value, setValue] = useState(type.peakValue * 0.25);
-  const [baseMs]          = useState(now);
+  const [mode, setMode]     = useState<AnchorMode>('start');
+  const [input, setInput]   = useState<ComedownInput>('wheels');
+  const [value, setValue]   = useState(type.peakValue * 0.25);
+  const [baseMs]            = useState(now);
   // Leaves room for a peak or comedown that falls on a later day than the start.
   const [baseRange] = useState(() =>
     Math.max(3, Math.abs(daysBetween(now, startMs))) + Math.ceil(totalDuration(type) / DAY_MS));
+  // Bumped to drop the wheels' half-typed digits once they have been applied.
+  const [clockKey, setClockKey] = useState(0);
   const clockRef = useRef<ClockPickerHandle>(null);
   const valueRef = useRef<ValueStepperHandle>(null);
 
   const textColor = isDark ? '#ECEDEE' : '#11181C';
   const subColor  = isDark ? '#9BA1A6' : '#687076';
   const dividerBg = isDark ? '#333' : '#E5E5EA';
+  const trackBg   = isDark ? '#2A2D2F' : '#E5E5EA';
+  const thumbBg   = isDark ? '#4A4E51' : '#fff';
 
   const lag       = anchorLag(type, mode, value);
   const anchorMs  = startMs + lag;
   const anchor    = new Date(anchorMs);
   const dayOffset = daysBetween(baseMs, anchorMs);
+  const percent   = Math.round((value / type.peakValue) * 100);
 
   /**
    * Move the anchor to a new clock time and return the resulting start time.
@@ -120,23 +133,34 @@ export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function D
     return to.getTime() - lag;
   }
 
-  /** Changing the % keeps the chosen clock time and moves the dose instead. */
+  /** Changing the % by number keeps the chosen clock time and moves the dose instead. */
   function changeValue(next: number) {
     const shift = lag - anchorLag(type, mode, next);
     onChange(prev => prev + shift);
     setValue(next);
   }
 
-  useImperativeHandle(ref, () => ({
-    getStartMs: () => {
-      const start = withAnchor(startMs, {
-        hour:   clockRef.current?.getHour(),
-        minute: clockRef.current?.getMinute(),
-      });
-      const pending = mode === 'comedown' ? valueRef.current?.getPendingValue() ?? null : null;
-      return pending === null ? start : start + lag - anchorLag(type, mode, pending);
-    },
-  }));
+  /** The start time with any half-typed time or % applied. */
+  function pendingStart(): { start: number; value: number } {
+    const start = withAnchor(startMs, {
+      hour:   clockRef.current?.getHour(),
+      minute: clockRef.current?.getMinute(),
+    });
+    const typed = mode === 'comedown' ? valueRef.current?.getPendingValue() ?? null : null;
+    return typed === null
+      ? { start, value }
+      : { start: start + lag - anchorLag(type, mode, typed), value: typed };
+  }
+
+  /** Keep half-typed input before the wheels go away or change meaning. */
+  function commitPending() {
+    const pending = pendingStart();
+    onChange(pending.start);
+    setValue(pending.value);
+    if (clockRef.current?.isEditing()) setClockKey(k => k + 1);
+  }
+
+  useImperativeHandle(ref, () => ({ getStartMs: () => pendingStart().start }));
 
   const diffMin = Math.round((startMs - now) / 60_000);
   const isPast  = diffMin < 0;
@@ -145,14 +169,16 @@ export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function D
     : isPast ? `Started ${formatOffset(-diffMin * 60_000).slice(1)} ago`
     : `Starts in ${formatOffset(diffMin * 60_000).slice(1)}`;
 
+  const useCurve = mode === 'comedown' && input === 'curve';
+
   return (
     <View style={styles.root}>
-      <View style={[styles.segmented, { backgroundColor: isDark ? '#2A2D2F' : '#E5E5EA' }]}>
+      <View style={[styles.segmented, { backgroundColor: trackBg }]}>
         {MODES.map(m => (
           <TouchableOpacity
             key={m.key}
             style={[styles.segment, mode === m.key && { backgroundColor: type.color }]}
-            onPress={() => setMode(m.key)}
+            onPress={() => { commitPending(); setMode(m.key); }}
             accessibilityRole="button"
             accessibilityState={{ selected: mode === m.key }}
           >
@@ -164,29 +190,71 @@ export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function D
       </View>
 
       {mode === 'comedown' && (
-        <ValueStepper
-          ref={valueRef}
-          value={value}
-          max={type.peakValue}
-          isDark={isDark}
-          onChange={changeValue}
-          steps={[5, 20]}
-        />
+        <View style={[styles.segmented, { backgroundColor: trackBg }]}>
+          {COMEDOWN_INPUTS.map(c => (
+            <TouchableOpacity
+              key={c.key}
+              style={[styles.segment, input === c.key && { backgroundColor: thumbBg }]}
+              onPress={() => { commitPending(); setInput(c.key); }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: input === c.key }}
+            >
+              <Text style={[styles.segmentText, { color: input === c.key ? textColor : subColor }]}>
+                {c.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       )}
 
-      {/* One always-mounted ClockPicker: remounting its wheels on every tab is slow */}
-      <ClockPicker
-        ref={clockRef}
-        hour={anchor.getHours()}
-        minute={anchor.getMinutes()}
-        isDark={isDark}
-        label={mode === 'start' ? 'Starts at' : mode === 'peak' ? 'Peak begins at' : 'At this clock time'}
-        onHour={hour => onChange(prev => withAnchor(prev, { hour }))}
-        onMinute={minute => onChange(prev => withAnchor(prev, { minute }))}
-        dayOffset={dayOffset}
-        onDayOffset={day => onChange(prev => withAnchor(prev, { day }))}
-        dayRange={Math.max(baseRange, Math.abs(dayOffset))}
-      />
+      {useCurve ? (
+        <>
+          {/* Above the curve, so the dragging finger never covers it */}
+          <Text style={[styles.readout, { color: textColor }]}>
+            {`${percent}% left at ${formatClock(anchorMs, now)}`}
+          </Text>
+          <DoseCurve
+            type={type}
+            startMs={startMs}
+            onChangeStart={onChange}
+            lag={lag}
+            value={value}
+            onChangeValue={setValue}
+            now={now}
+            isDark={isDark}
+          />
+          <Text style={[styles.hint, { color: subColor }]}>
+            Drag the curve to change the time, or the dot to change the %
+          </Text>
+        </>
+      ) : (
+        <>
+          {mode === 'comedown' && (
+            <ValueStepper
+              ref={valueRef}
+              value={value}
+              max={type.peakValue}
+              isDark={isDark}
+              onChange={changeValue}
+              steps={[5, 20]}
+            />
+          )}
+          {/* One ClockPicker across tabs: remounting its wheels every time is slow */}
+          <ClockPicker
+            key={clockKey}
+            ref={clockRef}
+            hour={anchor.getHours()}
+            minute={anchor.getMinutes()}
+            isDark={isDark}
+            label={mode === 'start' ? 'Starts at' : mode === 'peak' ? 'Peak begins at' : 'At this clock time'}
+            onHour={hour => onChange(prev => withAnchor(prev, { hour }))}
+            onMinute={minute => onChange(prev => withAnchor(prev, { minute }))}
+            dayOffset={dayOffset}
+            onDayOffset={day => onChange(prev => withAnchor(prev, { day }))}
+            dayRange={Math.max(baseRange, Math.abs(dayOffset))}
+          />
+        </>
+      )}
 
       <View style={[styles.timeline, { borderTopColor: dividerBg }]}>
         <TimelineSummary type={type} startMs={startMs} isDark={isDark} />
@@ -203,10 +271,12 @@ export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function D
 });
 
 const styles = StyleSheet.create({
-  root: { gap: 16 },
+  root: { gap: 14 },
   segmented: { flexDirection: 'row', borderRadius: 12, padding: 3 },
   segment: { flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: 'center' },
   segmentText: { fontSize: 13, fontWeight: '600' },
+  readout: { fontSize: 20, fontWeight: '700', textAlign: 'center', fontVariant: ['tabular-nums'] },
+  hint: { fontSize: 15, lineHeight: 20, textAlign: 'center' },
   timeline: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 14, gap: 8 },
   offsetLabel: { fontSize: 15, textAlign: 'center' },
   note: { fontSize: 15, lineHeight: 21, textAlign: 'center' },

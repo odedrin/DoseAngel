@@ -58,9 +58,9 @@ export function EditStopwatchStartModal({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} />
+      <TouchableOpacity style={[StyleSheet.absoluteFill, styles.backdrop]} activeOpacity={1} onPress={onClose} />
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <KeyboardAvoidingView style={styles.sheetWrap} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={[styles.sheet, { backgroundColor: bgColor }]}>
           <View style={[styles.handle, { backgroundColor: handleBg }]} />
 
@@ -196,8 +196,11 @@ export function EditStopwatchStartModal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
-  sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: 12, maxHeight: '85%' },
+  backdrop: { backgroundColor: 'rgba(0,0,0,0.4)' },
+  // The height cap belongs here, not on the sheet: a % on the sheet would be
+  // of this wrapper's own content height, leaving a gap below the sheet.
+  sheetWrap: { marginTop: 'auto', maxHeight: '85%' },
+  sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: 12, flexShrink: 1 },
   handle: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 12 },
   entryHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, marginBottom: 14 },
   dot: { width: 10, height: 10, borderRadius: 5 },
