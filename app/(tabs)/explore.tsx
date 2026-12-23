@@ -27,6 +27,7 @@ import { useTour } from '@/store/TourContext';
 import type { ActiveStopwatch, Plan } from '@/types/models';
 import { formatOffset } from '@/utils/formatOffset';
 import { formatClock } from '@/utils/formatClock';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { DoseDetail } from '@/components/DoseDetail';
 import { StartTimePrompt } from '@/components/StartTimePrompt';
 import { InteractionWarningModal } from '@/components/InteractionWarningModal';
@@ -550,7 +551,11 @@ export default function LiveGraphScreen() {
                       accessibilityRole="button"
                       accessibilityLabel={isHiddenFromGraph ? 'Show on graph' : 'Hide from graph'}
                     >
-                      <Text style={[styles.eyeText, isHiddenFromGraph && styles.eyeTextOff]}>👁</Text>
+                      <IconSymbol
+                        name={isHiddenFromGraph ? 'eye.slash' : 'eye'}
+                        size={20}
+                        color={isHiddenFromGraph ? subColor : accent}
+                      />
                     </TouchableOpacity>
                   )}
                 </TouchableOpacity>
@@ -668,7 +673,11 @@ export default function LiveGraphScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={isHiddenFromGraph ? 'Show on graph' : 'Hide from graph'}
                       >
-                        <Text style={[styles.eyeText, isHiddenFromGraph && styles.eyeTextOff]}>👁</Text>
+                        <IconSymbol
+                        name={isHiddenFromGraph ? 'eye.slash' : 'eye'}
+                        size={20}
+                        color={isHiddenFromGraph ? subColor : accent}
+                      />
                       </TouchableOpacity>
                     </View>
                   </TouchableOpacity>
@@ -955,12 +964,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-  },
-  eyeText: {
-    fontSize: 17,
-  },
-  eyeTextOff: {
-    opacity: 0.3,
   },
   hiddenPill: {
     paddingHorizontal: 6,

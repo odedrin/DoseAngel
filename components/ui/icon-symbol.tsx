@@ -28,6 +28,8 @@ const MAPPING = {
   'slider.horizontal.3': 'tune',
   'gearshape.fill': 'settings',
   'exclamationmark.triangle.fill': 'warning',
+  'eye': 'visibility',
+  'eye.slash': 'visibility-off',
 } as IconMapping;
 
 /**
