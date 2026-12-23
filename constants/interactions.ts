@@ -188,6 +188,103 @@ const INTERACTIONS: Record<string, Interaction> = {
     status: 'Caution',
     note: 'Two stimulants add cardiovascular strain, with cross-tolerance between dopaminergic stimulants per PsychonautWiki. Not in TripSit\'s dataset for this pair; rated by analogy to amphetamine + cocaine.',
   },
+  // Added from combos.json, same ratings as TripSit.
+  'substance-cocaine+substance-lsd': {
+    status: 'Caution',
+    note: 'Stimulants raise anxiety and the risk of getting stuck in distressing thought loops, which can turn a LSD experience difficult.',
+  },
+  'substance-amphetamine+substance-lsd': {
+    status: 'Caution',
+    note: 'Stimulants raise anxiety and the risk of getting stuck in distressing thought loops, which can turn a LSD experience difficult.',
+  },
+  'substance-cocaine+substance-psilocybin': {
+    status: 'Caution',
+    note: 'Stimulants raise anxiety and the risk of getting stuck in distressing thought loops, which can turn a psilocybin experience difficult.',
+  },
+  'substance-amphetamine+substance-psilocybin': {
+    status: 'Caution',
+    note: 'Stimulants raise anxiety and the risk of getting stuck in distressing thought loops, which can turn a psilocybin experience difficult.',
+  },
+  'substance-2cb+substance-cocaine': {
+    status: 'Caution',
+    note: 'Stimulants raise anxiety and the risk of getting stuck in distressing thought loops, which can turn a 2C-B experience difficult. Both are also stimulating, so the combination can be physically uncomfortable.',
+  },
+  'substance-2cb+substance-amphetamine': {
+    status: 'Caution',
+    note: 'Stimulants raise anxiety and the risk of getting stuck in distressing thought loops, which can turn a 2C-B experience difficult. Both are also stimulating, so the combination can be physically uncomfortable.',
+  },
+  'substance-cocaine+substance-mescaline': {
+    status: 'Caution',
+    note: 'Stimulants raise anxiety and the risk of getting stuck in distressing thought loops, which can turn a mescaline experience difficult.',
+  },
+  'substance-amphetamine+substance-mescaline': {
+    status: 'Caution',
+    note: 'Stimulants raise anxiety and the risk of getting stuck in distressing thought loops, which can turn a mescaline experience difficult.',
+  },
+  'substance-cocaine+substance-dmt': {
+    status: 'Caution',
+    note: 'Stimulants raise anxiety and the risk of getting stuck in distressing thought loops, which can turn a DMT experience difficult.',
+  },
+  'substance-amphetamine+substance-dmt': {
+    status: 'Caution',
+    note: 'Stimulants raise anxiety and the risk of getting stuck in distressing thought loops, which can turn a DMT experience difficult.',
+  },
+  'substance-cannabis-edible+substance-psilocybin': {
+    status: 'Caution',
+    note: 'Cannabis has an unexpectedly strong and somewhat unpredictable synergy with psychedelics. An edible takes effect slowly, so it is harder to judge when the two will overlap.',
+  },
+  'substance-2cb+substance-cannabis-smoked': {
+    status: 'Caution',
+    note: 'Cannabis has an unexpectedly strong and somewhat unpredictable synergy with psychedelics. Start with less cannabis than usual.',
+  },
+  'substance-2cb+substance-cannabis-edible': {
+    status: 'Caution',
+    note: 'Cannabis has an unexpectedly strong and somewhat unpredictable synergy with psychedelics. An edible takes effect slowly, so it is harder to judge when the two will overlap.',
+  },
+  'substance-cannabis-smoked+substance-mescaline': {
+    status: 'Caution',
+    note: 'Cannabis has an unexpectedly strong and somewhat unpredictable synergy with psychedelics. Start with less cannabis than usual.',
+  },
+  'substance-cannabis-edible+substance-mescaline': {
+    status: 'Caution',
+    note: 'Cannabis has an unexpectedly strong and somewhat unpredictable synergy with psychedelics. An edible takes effect slowly, so it is harder to judge when the two will overlap.',
+  },
+  'substance-cannabis-smoked+substance-dmt': {
+    status: 'Caution',
+    note: 'Cannabis has an unexpectedly strong and somewhat unpredictable synergy with psychedelics. Start with less cannabis than usual.',
+  },
+  'substance-cannabis-edible+substance-dmt': {
+    status: 'Caution',
+    note: 'Cannabis has an unexpectedly strong and somewhat unpredictable synergy with psychedelics. An edible takes effect slowly, so it is harder to judge when the two will overlap.',
+  },
+  'substance-cocaine+substance-ketamine': {
+    status: 'Caution',
+    note: 'The combination is likely to raise blood pressure. Moving around at high doses also carries a risk of physical injury.',
+  },
+  'substance-cannabis-smoked+substance-cocaine': {
+    status: 'Caution',
+    note: 'Combining a stimulant with cannabis can raise anxiety and the risk of distressing thought loops.',
+  },
+  'substance-cannabis-edible+substance-cocaine': {
+    status: 'Caution',
+    note: 'Combining a stimulant with cannabis can raise anxiety and the risk of distressing thought loops.',
+  },
+  'substance-amphetamine+substance-ketamine': {
+    status: 'Caution',
+    note: 'The combination is likely to raise blood pressure. Moving around at high doses also carries a risk of physical injury.',
+  },
+  'substance-amphetamine+substance-cannabis-smoked': {
+    status: 'Caution',
+    note: 'Combining a stimulant with cannabis can raise anxiety and the risk of distressing thought loops.',
+  },
+  'substance-amphetamine+substance-cannabis-edible': {
+    status: 'Caution',
+    note: 'Combining a stimulant with cannabis can raise anxiety and the risk of distressing thought loops.',
+  },
+  'substance-amphetamine+substance-ghb': {
+    status: 'Caution',
+    note: 'Stimulants can mask GHB\'s sedation, making it easier to take more than intended. If the amphetamine wears off first, the GHB can become overwhelming and dangerously slow or stop breathing.',
+  },
 
   // ─── Low Risk & Synergy ──────────────────────────────────────────────────────
 
@@ -267,6 +364,67 @@ const INTERACTIONS: Record<string, Interaction> = {
     status: 'Low Risk & Synergy',
     note: 'Similar to the hippy flip (MDMA + psilocybin). Mirrors TripSit\'s 4-MMC + psilocybin rating.',
   },
+  // Added from combos.json, same ratings as TripSit.
+  'substance-mdma+substance-mescaline': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with MDMA and mescaline strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
+  'substance-dmt+substance-lsd': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with LSD and DMT strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
+  'substance-ketamine+substance-lsd': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with LSD and ketamine strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
+  'substance-2cb+substance-psilocybin': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with psilocybin and 2C-B strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
+  'substance-dmt+substance-psilocybin': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with psilocybin and DMT strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
+  'substance-ketamine+substance-psilocybin': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with psilocybin and ketamine strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
+  'substance-2cb+substance-dmt': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with 2C-B and DMT strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
+  'substance-2cb+substance-ketamine': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with 2C-B and ketamine strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
+  'substance-dmt+substance-mescaline': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with mescaline and DMT strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
+  'substance-ketamine+substance-mescaline': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with mescaline and ketamine strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
+  'substance-dmt+substance-ketamine': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with DMT and ketamine strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
+  'substance-cannabis-smoked+substance-ketamine': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with ketamine and cannabis strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
+  'substance-cannabis-edible+substance-ketamine': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with ketamine and cannabis strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
+  'substance-cannabis-smoked+substance-ghb': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with GHB and cannabis strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
+  'substance-cannabis-edible+substance-ghb': {
+    status: 'Low Risk & Synergy',
+    note: 'TripSit rates this as low risk, with GHB and cannabis strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+  },
 
   // ─── Low Risk & Decrease ─────────────────────────────────────────────────────
 
@@ -282,6 +440,35 @@ const INTERACTIONS: Record<string, Interaction> = {
     status: 'Low Risk & Decrease',
     note: 'Alcohol tends to blunt and shorten the 2C-B experience rather than add risk.',
   },
+  // Added from combos.json, same ratings as TripSit.
+  'substance-ghb+substance-lsd': {
+    status: 'Low Risk & Decrease',
+    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more. TripSit gives no further detail for this pair.',
+  },
+  'substance-ghb+substance-psilocybin': {
+    status: 'Low Risk & Decrease',
+    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more. TripSit gives no further detail for this pair.',
+  },
+  'substance-2cb+substance-ghb': {
+    status: 'Low Risk & Decrease',
+    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more. TripSit gives no further detail for this pair.',
+  },
+  'substance-ghb+substance-mescaline': {
+    status: 'Low Risk & Decrease',
+    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more. TripSit gives no further detail for this pair.',
+  },
+  'substance-alcohol+substance-mescaline': {
+    status: 'Low Risk & Decrease',
+    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more. TripSit gives no further detail for this pair.',
+  },
+  'substance-alcohol+substance-dmt': {
+    status: 'Low Risk & Decrease',
+    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more. TripSit gives no further detail for this pair.',
+  },
+  'substance-dmt+substance-ghb': {
+    status: 'Low Risk & Decrease',
+    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more. TripSit gives no further detail for this pair.',
+  },
 
   // ─── Low Risk & No Synergy ────────────────────────────────────────────────────
 
@@ -296,6 +483,35 @@ const INTERACTIONS: Record<string, Interaction> = {
   'substance-caffeine+substance-cannabis-smoked': {
     status: 'Low Risk & No Synergy',
     note: 'Common combination. May slightly increase anxiety and heart rate in some individuals.',
+  },
+  // Added from combos.json, same ratings as TripSit.
+  'substance-2cb+substance-caffeine': {
+    status: 'Low Risk & No Synergy',
+    note: 'High doses of caffeine can cause anxiety that is harder to manage while tripping. Both are stimulating, so the combination may be physically uncomfortable.',
+  },
+  'substance-caffeine+substance-mescaline': {
+    status: 'Low Risk & No Synergy',
+    note: 'High doses of caffeine are uncomfortable, and psychedelics can magnify that.',
+  },
+  'substance-caffeine+substance-ketamine': {
+    status: 'Low Risk & No Synergy',
+    note: 'No unexpected interactions reported by TripSit.',
+  },
+  'substance-caffeine+substance-dmt': {
+    status: 'Low Risk & No Synergy',
+    note: 'TripSit rates this as low risk with no notable synergy, and gives no further detail for this pair.',
+  },
+  'substance-caffeine+substance-ghb': {
+    status: 'Low Risk & No Synergy',
+    note: 'TripSit rates this as low risk with no notable synergy, and gives no further detail for this pair.',
+  },
+  'substance-alcohol+substance-caffeine': {
+    status: 'Low Risk & No Synergy',
+    note: 'TripSit rates this as low risk with no notable synergy. Caffeine can make you feel less drunk than you are, but it does not reduce the alcohol\'s effects on your body.',
+  },
+  'substance-caffeine+substance-cannabis-edible': {
+    status: 'Low Risk & No Synergy',
+    note: 'TripSit rates this as low risk with no notable synergy, and gives no further detail for this pair.',
   },
 };
 
