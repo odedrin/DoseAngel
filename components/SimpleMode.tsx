@@ -3,7 +3,8 @@
  *
  * - SimpleModeBanner: slim bar shown at the top of every tab screen while the
  *   mode is on, so the user always knows which mode they're in, with an Exit.
- * - SimpleModePill: on/off pill for the Live screen headline (main entry point).
+ * - SimpleModePill: "turn on" pill for the Live screen headline (main entry
+ *   point). Hidden while the mode is on, since the banner covers status and exit.
  * - SimpleModePrompt: suggestion shown right after the first dose of a session
  *   is logged. Mounted once in app/(tabs)/_layout.tsx.
  * - confirmExitSimpleMode: shared confirmation used by every "exit" path.
@@ -69,24 +70,19 @@ export function SimpleModeBanner() {
 
 export function SimpleModePill() {
   const { state, setSimpleMode } = useStopwatch();
-  const { isDark, accent } = useAccent();
-  const on = state.simpleMode;
+  const { isDark } = useAccent();
+  // While the mode is on, SimpleModeBanner shows the status and the Exit.
+  if (state.simpleMode) return null;
   return (
     <TouchableOpacity
-      onPress={() => (on ? confirmExitSimpleMode(() => setSimpleMode(false)) : setSimpleMode(true))}
-      style={[
-        styles.pill,
-        on
-          ? { backgroundColor: accent, borderColor: accent }
-          : { backgroundColor: 'transparent', borderColor: isDark ? '#3a3a3c' : '#C7C7CC' },
-      ]}
+      onPress={() => setSimpleMode(true)}
+      style={[styles.pill, { borderColor: isDark ? '#3a3a3c' : '#C7C7CC' }]}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-      accessibilityRole="switch"
-      accessibilityState={{ checked: on }}
-      accessibilityLabel="Simple mode"
+      accessibilityRole="button"
+      accessibilityLabel="Turn on Simple mode"
     >
-      <Text style={[styles.pillText, { color: on ? (isDark ? '#000' : '#fff') : (isDark ? '#ECEDEE' : '#11181C') }]}>
-        {on ? '✓ Simple mode' : 'Simple mode'}
+      <Text style={[styles.pillText, { color: isDark ? '#ECEDEE' : '#11181C' }]}>
+        Simple mode
       </Text>
     </TouchableOpacity>
   );
