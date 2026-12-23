@@ -191,11 +191,11 @@ const INTERACTIONS: Record<string, Interaction> = {
   // Added from combos.json, same ratings as TripSit.
   'substance-cocaine+substance-lsd': {
     status: 'Caution',
-    note: 'Stimulants raise anxiety and the risk of getting stuck in distressing thought loops, which can turn a LSD experience difficult.',
+    note: 'Stimulants raise anxiety and the risk of getting stuck in distressing thought loops, which can turn an LSD experience difficult.',
   },
   'substance-amphetamine+substance-lsd': {
     status: 'Caution',
-    note: 'Stimulants raise anxiety and the risk of getting stuck in distressing thought loops, which can turn a LSD experience difficult.',
+    note: 'Stimulants raise anxiety and the risk of getting stuck in distressing thought loops, which can turn an LSD experience difficult.',
   },
   'substance-cocaine+substance-psilocybin': {
     status: 'Caution',
