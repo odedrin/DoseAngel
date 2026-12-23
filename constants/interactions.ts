@@ -45,15 +45,15 @@ const INTERACTIONS: Record<string, Interaction> = {
   },
   'substance-3mmc+substance-mdma': {
     status: 'Dangerous',
-    note: 'Serotonin syndrome risk from both substances raising serotonin sharply. Not in TripSit\'s dataset for this exact pair; rated by analogy to 4-MMC + MDMA, since 3-MMC is pharmacologically near-identical to 4-MMC and cross-tolerant with it per PsychonautWiki.',
+    note: 'Serotonin syndrome risk from both substances raising serotonin sharply. Rated by analogy to 4-MMC + MDMA, since 3-MMC is pharmacologically near-identical to 4-MMC and cross-tolerant with it per PsychonautWiki.',
   },
   'substance-4mmc+substance-mda': {
     status: 'Dangerous',
-    note: 'Serotonin syndrome risk, same mechanism as 4-MMC + MDMA above. Not in TripSit\'s dataset for this exact pair; rated by analogy, given MDA\'s pharmacological similarity to MDMA.',
+    note: 'Serotonin syndrome risk, same mechanism as 4-MMC + MDMA. Rated by analogy to that pair, given MDA\'s pharmacological similarity to MDMA.',
   },
   'substance-3mmc+substance-mda': {
     status: 'Dangerous',
-    note: 'Serotonin syndrome risk, same mechanism as 4-MMC + MDMA. Not in TripSit\'s dataset for this pair; rated by analogy to 4-MMC + MDMA and MDA\'s similarity to MDMA.',
+    note: 'Serotonin syndrome risk, same mechanism as 4-MMC + MDMA. Rated by analogy to 4-MMC + MDMA and MDA\'s similarity to MDMA.',
   },
   // ─── Unsafe (high risk of serious harm) ─────────────────────────────────────
 
@@ -66,23 +66,23 @@ const INTERACTIONS: Record<string, Interaction> = {
 
   'substance-alcohol+substance-mdma': {
     status: 'Caution',
-    note: 'Alcohol worsens MDMA-induced dehydration and puts additional strain on the liver. May blunt desired effects.',
+    note: 'Alcohol adds to dehydration, overheating and strain on the heart and liver. MDMA can hide how drunk you are, so it is easy to drink too much. Many people also find that alcohol dulls the MDMA high.',
   },
   'substance-alcohol+substance-mda': {
     status: 'Caution',
-    note: 'Similar to alcohol + MDMA: dehydration and liver stress. PsychonautWiki also warns that stimulants can mask alcohol\'s depressant effects, raising the risk of over-intoxication once the MDA wears off. Not in TripSit\'s dataset (MDA isn\'t tracked there); rated by analogy to alcohol + MDMA, corroborated by PsychonautWiki.',
+    note: 'Similar to alcohol + MDMA: dehydration and liver stress. PsychonautWiki also warns that stimulants can mask alcohol\'s depressant effects, raising the risk of over-intoxication once the MDA wears off. Alcohol may also dull the high, as it can with MDMA. Rated by analogy to alcohol + MDMA, corroborated by PsychonautWiki.',
   },
   'substance-ghb+substance-mda': {
     status: 'Caution',
-    note: 'GHB\'s sedation can be masked by MDA\'s stimulant effects, then hit harder as the MDA wears off, the same risk PsychonautWiki documents for MDA + alcohol. Not in TripSit\'s or PsychonautWiki\'s dataset for this exact pair; rated by analogy to GHB + MDMA.',
+    note: 'GHB\'s sedation can be masked by MDA\'s stimulant effects, then hit harder as the MDA wears off, the same risk PsychonautWiki documents for MDA + alcohol. Rated by analogy to GHB + MDMA.',
   },
   'substance-cocaine+substance-mda': {
     status: 'Caution',
-    note: 'Two stimulants add cardiovascular strain. PsychonautWiki notes this combination "may increase strain on the heart." Not in TripSit\'s dataset (MDA isn\'t tracked there); rated by analogy to cocaine + MDMA, corroborated by PsychonautWiki.',
+    note: 'Two stimulants add cardiovascular strain. PsychonautWiki notes this combination "may increase strain on the heart." Rated by analogy to cocaine + MDMA, corroborated by PsychonautWiki.',
   },
   'substance-amphetamine+substance-mda': {
     status: 'Caution',
-    note: 'Two stimulants add cardiovascular strain, similar to amphetamine + MDMA. PsychonautWiki also flags a specific risk: combining with amphetamine has been linked to mania, paranoia, and hallucinations in people coming off long-term amphetamine use. Not in TripSit\'s dataset (MDA isn\'t tracked there); rated by analogy to amphetamine + MDMA, corroborated by PsychonautWiki.',
+    note: 'Two stimulants add cardiovascular strain, similar to amphetamine + MDMA. PsychonautWiki also flags a specific risk: combining with amphetamine has been linked to mania, paranoia, and hallucinations in people coming off long-term amphetamine use. Rated by analogy to amphetamine + MDMA, corroborated by PsychonautWiki.',
   },
   'substance-alcohol+substance-amphetamine': {
     status: 'Caution',
@@ -166,27 +166,27 @@ const INTERACTIONS: Record<string, Interaction> = {
   },
   'substance-4mmc+substance-alcohol': {
     status: 'Caution',
-    note: 'Stimulant effects can mask alcohol\'s sedation, raising the risk of underestimating intoxication, similar to alcohol + amphetamine. Not in TripSit\'s dataset for this pair; rated by analogy.',
+    note: 'Stimulant effects can mask alcohol\'s sedation, raising the risk of underestimating intoxication, similar to alcohol + amphetamine. Rated by analogy to that pair.',
   },
   'substance-3mmc+substance-alcohol': {
     status: 'Caution',
-    note: 'Stimulant effects can mask alcohol\'s sedation, raising the risk of underestimating intoxication. Not in TripSit\'s dataset for this pair; rated by analogy to alcohol + amphetamine.',
+    note: 'Stimulant effects can mask alcohol\'s sedation, raising the risk of underestimating intoxication. Rated by analogy to alcohol + amphetamine.',
   },
   'substance-4mmc+substance-cocaine': {
     status: 'Caution',
-    note: 'Two stimulants add cardiovascular strain. Not in TripSit\'s dataset for this pair; rated by analogy to amphetamine + cocaine.',
+    note: 'Two stimulants add cardiovascular strain. Rated by analogy to amphetamine + cocaine.',
   },
   'substance-3mmc+substance-cocaine': {
     status: 'Caution',
-    note: 'Two stimulants add cardiovascular strain. Not in TripSit\'s dataset for this pair; rated by analogy to amphetamine + cocaine.',
+    note: 'Two stimulants add cardiovascular strain. Rated by analogy to amphetamine + cocaine.',
   },
   'substance-4mmc+substance-amphetamine': {
     status: 'Caution',
-    note: 'Two stimulants add cardiovascular strain. PsychonautWiki notes cross-tolerance between mephedrone and other dopaminergic stimulants. Not in TripSit\'s dataset for this pair; rated by analogy to amphetamine + cocaine.',
+    note: 'Two stimulants add cardiovascular strain. PsychonautWiki notes cross-tolerance between mephedrone and other dopaminergic stimulants. Rated by analogy to amphetamine + cocaine.',
   },
   'substance-3mmc+substance-amphetamine': {
     status: 'Caution',
-    note: 'Two stimulants add cardiovascular strain, with cross-tolerance between dopaminergic stimulants per PsychonautWiki. Not in TripSit\'s dataset for this pair; rated by analogy to amphetamine + cocaine.',
+    note: 'Two stimulants add cardiovascular strain, with cross-tolerance between dopaminergic stimulants per PsychonautWiki. Rated by analogy to amphetamine + cocaine.',
   },
   // Added from combos.json, same ratings as TripSit.
   'substance-cocaine+substance-lsd': {
@@ -318,11 +318,11 @@ const INTERACTIONS: Record<string, Interaction> = {
   },
   'substance-mda+substance-psilocybin': {
     status: 'Low Risk & Synergy',
-    note: 'Similar to the hippy flip (MDMA + psilocybin). MDA\'s longer duration pairs naturally with psilocybin. Not in TripSit\'s or PsychonautWiki\'s combination data; rated by analogy to MDMA + psilocybin.',
+    note: 'Similar to the hippy flip (MDMA + psilocybin). MDA\'s longer duration pairs naturally with psilocybin. Rated by analogy to MDMA + psilocybin.',
   },
   'substance-lsd+substance-mda': {
     status: 'Low Risk & Synergy',
-    note: 'Very long, intense experience. Both have extended peak durations; plan for 10+ hours. Not in TripSit\'s or PsychonautWiki\'s combination data; rated by analogy to MDMA + LSD.',
+    note: 'Very long, intense experience. Both have extended peak durations; plan for 10+ hours. Rated by analogy to MDMA + LSD.',
   },
   'substance-2cb+substance-lsd': {
     status: 'Low Risk & Synergy',
@@ -367,107 +367,107 @@ const INTERACTIONS: Record<string, Interaction> = {
   // Added from combos.json, same ratings as TripSit.
   'substance-mdma+substance-mescaline': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with MDMA and mescaline strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with MDMA and mescaline strengthening each other. Expect it to feel stronger than either one alone.',
   },
   'substance-dmt+substance-lsd': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with LSD and DMT strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with LSD and DMT strengthening each other. Expect it to feel stronger than either one alone.',
   },
   'substance-ketamine+substance-lsd': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with LSD and ketamine strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with LSD and ketamine strengthening each other. Expect it to feel stronger than either one alone.',
   },
   'substance-2cb+substance-psilocybin': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with psilocybin and 2C-B strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with psilocybin and 2C-B strengthening each other. Expect it to feel stronger than either one alone.',
   },
   'substance-dmt+substance-psilocybin': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with psilocybin and DMT strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with psilocybin and DMT strengthening each other. Expect it to feel stronger than either one alone.',
   },
   'substance-ketamine+substance-psilocybin': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with psilocybin and ketamine strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with psilocybin and ketamine strengthening each other. Expect it to feel stronger than either one alone.',
   },
   'substance-2cb+substance-dmt': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with 2C-B and DMT strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with 2C-B and DMT strengthening each other. Expect it to feel stronger than either one alone.',
   },
   'substance-2cb+substance-ketamine': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with 2C-B and ketamine strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with 2C-B and ketamine strengthening each other. Expect it to feel stronger than either one alone.',
   },
   'substance-dmt+substance-mescaline': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with mescaline and DMT strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with mescaline and DMT strengthening each other. Expect it to feel stronger than either one alone.',
   },
   'substance-ketamine+substance-mescaline': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with mescaline and ketamine strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with mescaline and ketamine strengthening each other. Expect it to feel stronger than either one alone.',
   },
   'substance-dmt+substance-ketamine': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with DMT and ketamine strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with DMT and ketamine strengthening each other. Expect it to feel stronger than either one alone.',
   },
   'substance-cannabis-smoked+substance-ketamine': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with ketamine and cannabis strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with ketamine and cannabis strengthening each other. Expect it to feel stronger than either one alone.',
   },
   'substance-cannabis-edible+substance-ketamine': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with ketamine and cannabis strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with ketamine and cannabis strengthening each other. Expect it to feel stronger than either one alone.',
   },
   'substance-cannabis-smoked+substance-ghb': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with GHB and cannabis strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with GHB and cannabis strengthening each other. Expect it to feel stronger than either one alone.',
   },
   'substance-cannabis-edible+substance-ghb': {
     status: 'Low Risk & Synergy',
-    note: 'TripSit rates this as low risk, with GHB and cannabis strengthening each other. Expect it to feel stronger than either one alone. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with GHB and cannabis strengthening each other. Expect it to feel stronger than either one alone.',
   },
 
   // ─── Low Risk & Decrease ─────────────────────────────────────────────────────
 
   'substance-alcohol+substance-psilocybin': {
     status: 'Low Risk & Decrease',
-    note: 'Alcohol tends to blunt and shorten the psilocybin experience rather than add risk. May still increase nausea.',
+    note: 'Alcohol tends to blunt and shorten the psilocybin experience. Psilocybin can also make you feel less drunk than you are, so it is easy to drink too much. May increase nausea.',
   },
   'substance-alcohol+substance-lsd': {
     status: 'Low Risk & Decrease',
-    note: 'Alcohol tends to blunt and shorten the LSD experience rather than add risk.',
+    note: 'Alcohol tends to blunt and shorten the LSD experience. LSD can also make you feel much less drunk than you are, so it is easy to drink too much.',
   },
   'substance-2cb+substance-alcohol': {
     status: 'Low Risk & Decrease',
-    note: 'Alcohol tends to blunt and shorten the 2C-B experience rather than add risk.',
+    note: 'Alcohol tends to blunt and shorten the 2C-B experience. Feeling less is not a reason to take more of either.',
   },
   // Added from combos.json, same ratings as TripSit.
   'substance-ghb+substance-lsd': {
     status: 'Low Risk & Decrease',
-    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more.',
   },
   'substance-ghb+substance-psilocybin': {
     status: 'Low Risk & Decrease',
-    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more.',
   },
   'substance-2cb+substance-ghb': {
     status: 'Low Risk & Decrease',
-    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more.',
   },
   'substance-ghb+substance-mescaline': {
     status: 'Low Risk & Decrease',
-    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more.',
   },
   'substance-alcohol+substance-mescaline': {
     status: 'Low Risk & Decrease',
-    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more. TripSit gives no further detail for this pair.',
+    note: 'Alcohol tends to weaken the mescaline experience. Feeling less is not a reason to take more of either.',
   },
   'substance-alcohol+substance-dmt': {
     status: 'Low Risk & Decrease',
-    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more. TripSit gives no further detail for this pair.',
+    note: 'Alcohol tends to weaken the DMT experience. Feeling less is not a reason to take more of either.',
   },
   'substance-dmt+substance-ghb': {
     status: 'Low Risk & Decrease',
-    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more. TripSit gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk, with the combination weakening the effects. Feeling less is not a reason to take more.',
   },
 
   // ─── Low Risk & No Synergy ────────────────────────────────────────────────────
@@ -499,11 +499,11 @@ const INTERACTIONS: Record<string, Interaction> = {
   },
   'substance-caffeine+substance-dmt': {
     status: 'Low Risk & No Synergy',
-    note: 'TripSit rates this as low risk with no notable synergy, and gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk with no notable synergy.',
   },
   'substance-caffeine+substance-ghb': {
     status: 'Low Risk & No Synergy',
-    note: 'TripSit rates this as low risk with no notable synergy, and gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk with no notable synergy.',
   },
   'substance-alcohol+substance-caffeine': {
     status: 'Low Risk & No Synergy',
@@ -511,7 +511,7 @@ const INTERACTIONS: Record<string, Interaction> = {
   },
   'substance-caffeine+substance-cannabis-edible': {
     status: 'Low Risk & No Synergy',
-    note: 'TripSit rates this as low risk with no notable synergy, and gives no further detail for this pair.',
+    note: 'TripSit rates this as low risk with no notable synergy.',
   },
 };
 

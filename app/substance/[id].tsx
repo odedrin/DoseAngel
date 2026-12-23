@@ -26,6 +26,7 @@ import type { StopwatchType } from '@/types/models';
 import { psychonautWikiUrl } from '@/utils/psychonautWikiUrl';
 
 const CURVE_H = 110;
+const ALCOHOL_ID = 'substance-alcohol';
 
 // Below this, "wait until it peaks" is not useful advice: smoked substances
 // peak within seconds to a couple of minutes.
@@ -71,6 +72,8 @@ export default function SubstancePage() {
   const textColor = isDark ? '#ECEDEE' : '#11181C';
   const subColor  = isDark ? '#9BA1A6' : '#687076';
   const border    = isDark ? '#2A2D2F' : '#E5E5EA';
+  const neutralPill = isDark ? '#4A4E51' : '#D5D5DA';
+  const neutralBg = isDark ? '#2A2D2F' : '#F0F0F2';
   const accent    = isDark ? '#4ECDC4' : '#0a7ea4';
 
   const type = state.types.find(t => t.id === id);
@@ -96,6 +99,13 @@ export default function SubstancePage() {
       INTERACTION_SEVERITY[a.interaction.status] - INTERACTION_SEVERITY[b.interaction.status]
       || a.other.name.localeCompare(b.other.name));
   const worst = interactions.filter(i => i.interaction.status === 'Dangerous' || i.interaction.status === 'Unsafe');
+  // Alcohol is listed even below Unsafe: it is legal, common and easy to add
+  // without thinking of it as a combination. Cannabis is the exception, the
+  // only pair rated Low Risk & Synergy, which reads wrong under this title.
+  const alcohol = interactions.find(i => i.other.id === ALCOHOL_ID);
+  const toAvoid = alcohol && !worst.includes(alcohol) && alcohol.interaction.status !== 'Low Risk & Synergy'
+    ? [...worst, alcohol]
+    : worst;
   const unknown = state.types.filter(t =>
     SUBSTANCE_FACTS[t.id] && t.id !== type.id && !interactions.some(i => i.other.id === t.id));
 
@@ -164,22 +174,38 @@ export default function SubstancePage() {
         </View>
 
         {/* ── What to avoid ── */}
-        {(worst.length > 0 || showRedoseAdvice) && (
+        {(toAvoid.length > 0 || showRedoseAdvice) && (
           <View style={card}>
             <Text style={sectionTitle}>What to avoid</Text>
-            {worst.map(({ other, interaction }) => (
-              <View key={other.id} style={[styles.avoid, { borderLeftColor: INTERACTION_COLOR[interaction.status] }]}>
-                <Text style={[styles.body, styles.bold, { color: textColor }]}>
-                  {`Mixing with ${other.name}: ${interaction.status}`}
-                </Text>
-                <Text style={[styles.body, { color: textColor }]}>{interaction.note}</Text>
-              </View>
-            ))}
+            {toAvoid.map(({ other, interaction }) => {
+              // Green here would read as a go-ahead, so low risk stays neutral.
+              const color = interaction.status.startsWith('Low Risk') ? null : INTERACTION_COLOR[interaction.status];
+              return (
+                <View key={other.id} style={[styles.avoid, { backgroundColor: color ? color + '1F' : neutralBg }]}>
+                  <View style={styles.avoidHead}>
+                    <Text style={[styles.avoidTitle, { color: textColor }]} accessibilityRole="header">
+                      {`Mixing with ${other.id === ALCOHOL_ID ? 'alcohol' : other.name}`}
+                    </Text>
+                    <View style={[styles.pill, { backgroundColor: color ?? neutralPill }]}>
+                      <Text style={[styles.pillText, { color: color ? '#11181C' : textColor }]}>{interaction.status}</Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.body, { color: textColor }]}>{interaction.note}</Text>
+                </View>
+              );
+            })}
             {showRedoseAdvice && (
-              <View style={[styles.avoid, { borderLeftColor: subColor }]}>
-                <Text style={[styles.body, styles.bold, { color: textColor }]}>Taking more before it peaks</Text>
+              <View style={[styles.avoid, { backgroundColor: INTERACTION_COLOR.Caution + '1F' }]}>
+                <View style={styles.avoidHead}>
+                  <Text style={[styles.avoidTitle, { color: textColor }]} accessibilityRole="header">
+                    Redosing before it peaks
+                  </Text>
+                  <View style={[styles.pill, { backgroundColor: INTERACTION_COLOR.Caution }]}>
+                    <Text style={[styles.pillText, { color: '#11181C' }]}>Caution</Text>
+                  </View>
+                </View>
                 <Text style={[styles.body, { color: textColor }]}>
-                  {`It can take about ${formatDuration(toPeak)} to reach full strength. If you feel little before then, it may still be building.`}
+                  {`It can take about ${formatDuration(toPeak)} to reach full strength. Wait at least until the peak before taking more, even if it feels weak. It might still be building.`}
                 </Text>
               </View>
             )}
@@ -326,7 +352,11 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 18, fontWeight: '700' },
   body: { fontSize: 15, lineHeight: 21 },
   bold: { fontWeight: '600' },
-  avoid: { borderLeftWidth: 3, paddingLeft: 12, gap: 2 },
+  avoid: { borderRadius: 12, padding: 12, gap: 6 },
+  avoidHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4 },
+  avoidTitle: { fontSize: 17, lineHeight: 22, fontWeight: '700' },
+  pill: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
+  pillText: { fontSize: 13, fontWeight: '700' },
   pair: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   pairDot: { width: 10, height: 10, borderRadius: 5, marginTop: 6 },
   pairBody: { flex: 1 },
