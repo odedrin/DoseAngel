@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  AppState,
   Linking,
   ScrollView,
   StyleSheet,
@@ -18,6 +19,7 @@ import { useStopwatch } from '@/store/StopwatchContext';
 import { DisclosureModal } from '@/components/DisclosureModal';
 import { PLANS_ENABLED } from '@/constants/features';
 import { useTour } from '@/store/TourContext';
+import { DOSE_REMINDERS_SUPPORTED, hasReminderPermission, requestReminderPermission } from '@/utils/doseReminders';
 import { SimpleModeBanner, confirmExitSimpleMode } from '@/components/SimpleMode';
 
 const SCHEME_OPTIONS: { label: string; value: ColorSchemePreference }[] = [
@@ -29,10 +31,40 @@ const SCHEME_OPTIONS: { label: string; value: ColorSchemePreference }[] = [
 export default function SettingsScreen() {
   const colorScheme = useColorScheme() ?? 'light';
   const isDark = colorScheme === 'dark';
-  const { state, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, toggleAlwaysShowAlcohol, toggleAlwaysShowCannabis, setPlanOverlayMode, setSimpleMode } = useStopwatch();
+  const { state, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, toggleAlwaysShowAlcohol, toggleAlwaysShowCannabis, setDoseReminders, setPlanOverlayMode, setSimpleMode } = useStopwatch();
   const { colorSchemePreference, setColorScheme } = useColorSchemePreference();
   const [disclosureVisible, setDisclosureVisible] = useState(false);
   const tour = useTour();
+
+  // The switch can be on while the phone blocks our notifications (turned off
+  // later in its settings). Re-checked on every return to the app.
+  const [remindersBlocked, setRemindersBlocked] = useState(false);
+  useEffect(() => {
+    if (!DOSE_REMINDERS_SUPPORTED || !state.doseReminders) return;
+    const check = () => {
+      hasReminderPermission().then(ok => setRemindersBlocked(!ok)).catch(() => {});
+    };
+    check();
+    const sub = AppState.addEventListener('change', next => {
+      if (next === 'active') check();
+    });
+    return () => sub.remove();
+  }, [state.doseReminders]);
+
+  async function changeDoseReminders(on: boolean) {
+    if (on && !(await requestReminderPermission())) {
+      Alert.alert(
+        'Notifications are off',
+        'Your phone is blocking notifications from DoseAngel. Allow them in your phone settings, then turn this on again.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Open settings', onPress: () => Linking.openSettings() },
+        ],
+      );
+      return;
+    }
+    setDoseReminders(on);
+  }
 
   const bgColor   = isDark ? '#000' : '#F2F2F7';
   const cardBg    = isDark ? '#1E2022' : '#fff';
@@ -65,6 +97,36 @@ export default function SettingsScreen() {
             onValueChange={on => (on ? setSimpleMode(true) : confirmExitSimpleMode(() => setSimpleMode(false)))}
             trackColor={{ false: isDark ? '#3a3a3c' : '#E5E5EA', true: '#30D158' }}
             thumbColor="#fff"
+          />
+        </View>
+      </View>
+    </View>,
+  );
+
+  if (DOSE_REMINDERS_SUPPORTED) blocks.push(
+    <View key="notifications">
+      <Text style={[styles.groupLabel, { color: subColor }]}>Notifications</Text>
+      <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <View style={[styles.row, { borderBottomWidth: 0 }]}>
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: textColor }]}>Scheduled Dose Reminders</Text>
+            <Text style={[styles.rowSub, { color: subColor }]}>
+              Get a notification when the time you scheduled arrives. It never names the substance. It may come a few minutes late on some phones.
+            </Text>
+            {state.doseReminders && remindersBlocked && (
+              <TouchableOpacity onPress={() => Linking.openSettings()} activeOpacity={0.6} accessibilityRole="button">
+                <Text style={[styles.rowSub, { color: '#FF3B30' }]}>
+                  Your phone is blocking these notifications. Tap to open settings.
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          <Switch
+            value={state.doseReminders}
+            onValueChange={changeDoseReminders}
+            trackColor={{ false: isDark ? '#3a3a3c' : '#E5E5EA', true: '#30D158' }}
+            thumbColor="#fff"
+            accessibilityLabel="Scheduled dose reminders"
           />
         </View>
       </View>

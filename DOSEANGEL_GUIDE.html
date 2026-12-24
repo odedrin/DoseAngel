@@ -835,6 +835,11 @@
       <h2><span class="sec-num">4.6</span> Settings</h2>
       <p>Accessed via the gear icon tab. Contains app-wide preferences and attribution. Substances are managed in their own tab (§4.4).</p>
 
+      <h4>Notifications</h4>
+      <ul>
+        <li><strong>Scheduled Dose Reminders</strong>: toggle (off by default). Turning it on asks for the phone's notification permission; if that is refused the toggle stays off and an alert links to the phone settings. When the time of a dose under Scheduled arrives, the phone shows one notification with sound: "Something you scheduled is due. Tap to review." It never names the substance, since it can appear on the lock screen. Tapping it opens Live and does not confirm the dose. It is sent once, with no repeats, and is cleared when the dose is confirmed, removed or moved. If notifications are later blocked in the phone settings, the row says so. Android may deliver it a few minutes late, because the app does not ask for the exact alarm permission.</li>
+      </ul>
+
       <h4>Appearance</h4>
       <ul>
         <li><strong>Color Scheme</strong> — a three-way segmented control: <strong>System</strong> (default, follows iOS/Android), <strong>Light</strong>, or <strong>Dark</strong>. The selection is saved immediately to AsyncStorage and applied across all screens — including the tab bar, graph, interaction modals, and all card backgrounds. Graph axis/grid colors, label contrast, and the tab bar background all adapt automatically.</li>
@@ -1007,6 +1012,7 @@
 <span class="file">├── SwipeRow.tsx               </span><span class="comment">— Swipe left for Remove, right for Edit time, on Live rows. PanResponder + Animated, no Reanimated</span>
 <span class="file">├── DoseDetail.tsx             </span><span class="comment">— Inline collapsible detail for one dose on the Live screen: timing, current phase, onset/peak/fades/done clock times, interactions with what else is active, plus Edit time and Remove. Rendered in the row, not in a Modal</span>
 <span class="file">├── SimpleMode.tsx             </span><span class="comment">— Simple mode banner (status + exit), turn-on pill (hidden while on), and the post-first-dose suggestion prompt</span>
+<span class="file">├── DoseReminders.tsx          </span><span class="comment">: renders nothing. Keeps pending notifications in step with scheduled doses, and opens Live when one is tapped</span>
 <span class="file">├── DoseRow.tsx                </span><span class="comment">: one running dose's row, shared by Live and the tour</span>
 <span class="file">├── TapDot.tsx                 </span><span class="comment">: fingertip tap used in the tour's animations</span>
 <span class="file">├── TourDemos.tsx              </span><span class="comment">: the tour's animations, real components playing on sample data (StopwatchDemoProvider). Nothing is stored</span>
@@ -1027,6 +1033,7 @@
 <span class="file">└── models.ts            </span><span class="comment">— TypeScript interfaces (StopwatchType, ActiveStopwatch, Plan, PlannedEntry)</span>
 
 <span class="dir">utils/</span>
+<span class="file">├── doseReminders.ts     </span><span class="comment">: local notification text, permission, and syncDoseReminders, which matches pending notifications to scheduled doses</span>
 <span class="file">├── formatOffset.ts      </span><span class="comment">— Human-readable duration strings for plan offsets</span>
 <span class="file">├── formatClock.ts       </span><span class="comment">— HH:MM for a timestamp, with a short weekday prefix when it is not today</span>
 <span class="file">├── formatEntryTime.ts   </span><span class="comment">— "Today 22:30" / "Tomorrow 22:30" / "+2d 22:30" style formatting for a plan entry's absolute target time</span>
@@ -1053,6 +1060,7 @@
   showRedoseWarnings:      boolean;                // toggle for redose-before-peak warning popups (default: true)
   alwaysShowAlcohol:       boolean;                // always show the alcohol interaction in the add sheet's details (default: true)
   alwaysShowCannabis:      boolean;                // same for cannabis (default: false)
+  doseReminders:           boolean;                // notify when a scheduled dose's time arrives (default: false)
   planOverlayMode:         'markers' | 'curves';  // how toggled-on plans appear on the Live screen
   durationOverrides:       Record&lt;string, DurationOverride&gt;; // user-edited phase durations for built-in/substance types, keyed by id
   simpleMode:              boolean;                // pared-down UI for use while under the influence
@@ -1172,7 +1180,7 @@ interface PlanMarker {
         </li>
         <li class="roadmap-item" style="border-left:3px solid var(--teal); display:flex; gap:14px; align-items:flex-start;">
           <span style="color:var(--teal); font-weight:800; flex-shrink:0;">2</span>
-          <div><strong>Notifications</strong><p>Notify the user when a plan entry's scheduled start time arrives. No phase-transition or threshold notifications. Opt-out available in Settings.</p></div>
+          <div><strong>Notifications</strong><p>First version built (see §4.6): one discreet local notification when a scheduled dose is due, off by default in Settings. Still to do: test on real iOS and Android devices. Possible later additions: an option to show the substance name, and exact timing on Android. No phase-transition or threshold notifications.</p></div>
         </li>
         <li class="roadmap-item" style="border-left:3px solid var(--teal); display:flex; gap:14px; align-items:flex-start;">
           <span style="color:var(--teal); font-weight:800; flex-shrink:0;">3</span>

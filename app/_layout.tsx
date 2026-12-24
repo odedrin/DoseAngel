@@ -9,6 +9,7 @@ import { StopwatchProvider } from '@/store/StopwatchContext';
 import { ColorSchemeProvider } from '@/store/ColorSchemeContext';
 import { DisclosureModal } from '@/components/DisclosureModal';
 import { ConsentGate } from '@/components/ConsentGate';
+import { DoseReminders } from '@/components/DoseReminders';
 import { TourOverlay } from '@/components/TourOverlay';
 import { TourProvider, hasTourCompleted, useTour } from '@/store/TourContext';
 
@@ -131,6 +132,7 @@ function RootLayoutInner() {
       )}
 
       <TourOverlay />
+      <DoseReminders />
     </StopwatchProvider>
   );
 }

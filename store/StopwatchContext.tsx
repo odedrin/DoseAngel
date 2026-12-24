@@ -77,6 +77,8 @@ export interface AppState {
   alwaysShowAlcohol: boolean;
   /** Same for cannabis. Default: false. */
   alwaysShowCannabis: boolean;
+  /** Notify when a scheduled dose's time arrives (see utils/doseReminders.ts). Default: false. */
+  doseReminders: boolean;
   /** How plans are overlaid on the live graph. Default: 'markers'. */
   planOverlayMode: 'markers' | 'curves';
   /**
@@ -120,6 +122,7 @@ type Action =
   | { type: 'TOGGLE_REDOSE_WARNINGS' }
   | { type: 'TOGGLE_ALWAYS_SHOW_ALCOHOL' }
   | { type: 'TOGGLE_ALWAYS_SHOW_CANNABIS' }
+  | { type: 'SET_DOSE_REMINDERS'; payload: boolean }
   | { type: 'SET_PLAN_OVERLAY_MODE'; payload: 'markers' | 'curves' }
   | { type: 'REORDER_TYPES'; payload: string[] }
   | { type: 'HIDE_TYPE'; payload: string }
@@ -141,6 +144,7 @@ const INITIAL_STATE: AppState = {
   showRedoseWarnings: true,
   alwaysShowAlcohol: true,
   alwaysShowCannabis: false,
+  doseReminders: false,
   planOverlayMode: 'markers',
   durationOverrides: {},
   simpleMode: false,
@@ -177,6 +181,7 @@ function reducer(rawState: AppState, action: Action): AppState {
     showRedoseWarnings: rawState.showRedoseWarnings ?? true,
     alwaysShowAlcohol: rawState.alwaysShowAlcohol ?? true,
     alwaysShowCannabis: rawState.alwaysShowCannabis ?? false,
+    doseReminders: rawState.doseReminders ?? false,
     planOverlayMode: rawState.planOverlayMode ?? 'markers',
     durationOverrides: rawState.durationOverrides ?? {},
     simpleMode: rawState.simpleMode ?? false,
@@ -324,6 +329,9 @@ function reducer(rawState: AppState, action: Action): AppState {
 
     case 'TOGGLE_ALWAYS_SHOW_CANNABIS':
       return { ...state, alwaysShowCannabis: !state.alwaysShowCannabis };
+
+    case 'SET_DOSE_REMINDERS':
+      return { ...state, doseReminders: action.payload };
 
     case 'SET_PLAN_OVERLAY_MODE':
       return { ...state, planOverlayMode: action.payload };
@@ -542,6 +550,8 @@ export interface StopwatchContextValue {
   toggleRedoseWarnings: () => void;
   toggleAlwaysShowAlcohol: () => void;
   toggleAlwaysShowCannabis: () => void;
+  /** Turns dose reminders on or off. Ask for notification permission before turning them on. */
+  setDoseReminders: (on: boolean) => void;
   setPlanOverlayMode: (mode: 'markers' | 'curves') => void;
   /** Turns Simple mode on or off. */
   setSimpleMode: (on: boolean) => void;
@@ -757,6 +767,10 @@ export function StopwatchProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'TOGGLE_ALWAYS_SHOW_CANNABIS' });
   }, []);
 
+  const setDoseReminders = useCallback((on: boolean) => {
+    dispatch({ type: 'SET_DOSE_REMINDERS', payload: on });
+  }, []);
+
   const setPlanOverlayMode = useCallback((mode: 'markers' | 'curves') => {
     dispatch({ type: 'SET_PLAN_OVERLAY_MODE', payload: mode });
   }, []);
@@ -829,7 +843,7 @@ export function StopwatchProvider({ children }: { children: React.ReactNode }) {
       state,
       startStopwatch, confirmStopwatch, stopStopwatch, restoreStopwatch, pauseStopwatch, resumeStopwatch, updateStopwatchStartTime,
       addType, updateType, deleteType, getTypeById, evaluateSum,
-      toggleFavorite, reorderTypes, hideType, unhideType, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, toggleAlwaysShowAlcohol, toggleAlwaysShowCannabis, setPlanOverlayMode,
+      toggleFavorite, reorderTypes, hideType, unhideType, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, toggleAlwaysShowAlcohol, toggleAlwaysShowCannabis, setDoseReminders, setPlanOverlayMode,
       setSimpleMode, dismissSimpleModePrompt,
       setSubstanceDurations, resetSubstanceDurations,
       addPlan, createPlanWithEntries, renamePlan, deletePlan,
