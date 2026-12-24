@@ -3,7 +3,8 @@
  *
  * Places one dose while previewing the combined curve it would produce with
  * the other tracked doses. One finger on the dose's own curve moves the dose,
- * one finger anywhere else moves the view, two fingers zoom.
+ * one finger anywhere else moves the view, two fingers zoom. Chips under the
+ * graph hide and show the other doses, for this view only.
  *
  * The total only adds up curve heights. It says nothing about how risky a
  * combination is, so nothing here may style it as good or bad.
@@ -25,6 +26,7 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { evaluate, totalDuration } from '@/engine/curveEngine';
 import { sumGradientStops, type SumContributor } from '@/engine/sumGradient';
 import type { StopwatchType } from '@/types/models';
+import { fmtClock } from '@/components/TimePickers';
 import { formatClock } from '@/utils/formatClock';
 
 const MIN = 60_000;
@@ -42,6 +44,8 @@ const REACH = 24;               // px around the dose's curve that still grab it
 const TICKS = [0.25, 0.5, 1, 2, 3, 4, 6, 12, 24].map(h => h * HOUR);
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+export interface OtherDose extends SumContributor { id: string }
+
 interface View2D { start: number; span: number }
 
 type Gesture =
@@ -57,7 +61,7 @@ interface Props {
   startMs: number;
   onChangeStart: (startMs: number) => void;
   /** Every other tracked dose, with its effective start time */
-  others: SumContributor[];
+  others: OtherDose[];
   now: number;
   isDark: boolean;
   /** Tour only: just the times and the graph, without the controls below it. */
@@ -77,7 +81,15 @@ function fitView(type: StopwatchType, startMs: number, others: SumContributor[],
   return { start: (from + to) / 2 - span / 2, span };
 }
 
-export function TotalCurve({ type, startMs, onChangeStart, others, now, isDark, compact = false, showTouch = false }: Props) {
+export function TotalCurve({ type, startMs, onChangeStart, others: allOthers, now, isDark, compact = false, showTouch = false }: Props) {
+  // Starts with everything shown each time the picker opens, so a dose can't
+  // stay hidden by accident.
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const others = allOthers.filter(o => !hiddenIds.has(o.id));
+  // Finished doses only shape the past, so they get no chip.
+  const chips = allOthers
+    .filter(o => o.startTime + totalDuration(o.type) > now)
+    .sort((a, b) => a.startTime - b.startTime);
   const [width, setWidth] = useState(0);
   const [view, setView]   = useState<View2D>(() => fitView(type, startMs, others, now));
   const gesture = useRef<Gesture | null>(null);
@@ -184,6 +196,15 @@ export function TotalCurve({ type, startMs, onChangeStart, others, now, isDark, 
     const next = Math.round((g.startMs + shift) / SNAP_MS) * SNAP_MS;
     // A tap or a tiny wobble must not snap the time the user already has.
     if (Math.abs(dx) >= 3 && next !== startMs) onChangeStart(next);
+  }
+
+  function toggleHidden(id: string) {
+    setHiddenIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   const release = () => { gesture.current = null; };
@@ -324,8 +345,44 @@ export function TotalCurve({ type, startMs, onChangeStart, others, now, isDark, 
         ))}
       </View>}
 
+      {!compact && chips.length > 0 && (
+        <View style={styles.chips}>
+          {chips.map(o => {
+            const shown = !hiddenIds.has(o.id);
+            // The time only tells apart two doses of the same substance.
+            const repeated = chips.some(c => c.id !== o.id && c.type.id === o.type.id);
+            return (
+              <TouchableOpacity
+                key={o.id}
+                style={[
+                  styles.chip,
+                  shown
+                    ? { backgroundColor: o.type.color + '2E', borderColor: o.type.color }
+                    : { borderColor: subColor, borderStyle: 'dashed' },
+                ]}
+                onPress={() => toggleHidden(o.id)}
+                activeOpacity={0.7}
+                accessibilityRole="switch"
+                accessibilityLabel={`Show ${o.type.name}${repeated ? `, ${formatClock(o.startTime, now)}` : ''} on the graph`}
+                accessibilityState={{ checked: shown }}
+              >
+                <View style={[styles.chipDot, { backgroundColor: o.type.color, opacity: shown ? 1 : 0.35 }]} />
+                <Text
+                  style={[styles.chipText, { color: shown ? textColor : subColor }, !shown && styles.chipTextHidden]}
+                  numberOfLines={1}
+                >
+                  {repeated ? `${o.type.name} ${fmtClock(o.startTime)}` : o.type.name}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+
       {!compact && <Text style={[styles.hint, { color: subColor }]}>
-        {others.length > 0
+        {others.length < allOthers.length
+          ? 'Hidden doses are left out of the total. Warnings still include them.'
+          : others.length > 0
           ? 'Drag the filled curve to move the dose. The thick line is the total with it, the dotted line without it.'
           : 'Drag the filled curve to move the dose.'}
       </Text>}
@@ -343,5 +400,13 @@ const styles = StyleSheet.create({
   zoomRow: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
   zoomBtn: { minWidth: 60, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   zoomText: { fontSize: 16, fontWeight: '600' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
+  chip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%',
+    height: 36, borderRadius: 18, borderWidth: 1.5, paddingHorizontal: 12,
+  },
+  chipDot: { width: 10, height: 10, borderRadius: 5 },
+  chipText: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  chipTextHidden: { textDecorationLine: 'line-through' },
   hint: { fontSize: 15, lineHeight: 20, textAlign: 'center' },
 });

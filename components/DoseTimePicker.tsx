@@ -170,7 +170,7 @@ export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function D
         .filter(sw => sw.id !== excludeId)
         .flatMap(sw => {
           const other = state.types.find(t => t.id === sw.typeId);
-          return other ? [{ type: other, startTime: now - effectiveElapsed(sw, now) }] : [];
+          return other ? [{ id: sw.id, type: other, startTime: now - effectiveElapsed(sw, now) }] : [];
         })
     : [];
   // The same checks that run on save, kept in view while dragging: a smooth
