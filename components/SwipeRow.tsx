@@ -38,6 +38,8 @@ interface Props {
   /** Called when the open row closes itself. */
   onClose: () => void;
   disabled?: boolean;
+  /** Tour only: slides the row open to this action, or shut when null. */
+  demoSide?: Side | null;
 }
 
 function buzz() {
@@ -45,7 +47,7 @@ function buzz() {
 }
 
 export function SwipeRow(props: Props) {
-  const { children, backgroundColor, onEdit, onRemove, active } = props;
+  const { children, backgroundColor, onEdit, onRemove, active, demoSide } = props;
   const { width: screenW } = useWindowDimensions();
   const [rowW, setRowW] = useState(0);
   const width = rowW || screenW;
@@ -120,13 +122,22 @@ export function SwipeRow(props: Props) {
       onPanResponderTerminate: () => { settle(0); latest.current.onClose(); },
     });
 
-    return { pan, settle };
+    const show = (which: Side | null) => {
+      if (which) setSide(which);
+      settle(which === 'edit' ? OPEN_W : which === 'remove' ? -OPEN_W : 0);
+    };
+
+    return { pan, settle, show };
   });
 
   // Another row was swiped, or the page scrolled.
   useEffect(() => {
     if (!active && drag.current.base !== 0) api.settle(0);
   }, [active, api]);
+
+  useEffect(() => {
+    if (demoSide !== undefined) api.show(demoSide);
+  }, [demoSide, api]);
 
   const close = () => { api.settle(0); props.onClose(); };
   const isRemove = side === 'remove';

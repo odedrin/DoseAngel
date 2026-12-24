@@ -18,6 +18,7 @@
 
 import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { TapDot } from '@/components/TapDot';
 import { PercentSlider } from '@/components/PercentSlider';
 import { TotalCurve } from '@/components/TotalCurve';
 import {
@@ -86,14 +87,17 @@ interface Props {
   notTakenYet?: boolean;
   /** Tracked dose being edited or confirmed, left out of the "other doses". */
   excludeId?: string;
+  /** Tour only: plays the picker from outside instead of by touch. */
+  demo?: { mode: AnchorMode; tapGraphTab: boolean; touchCurve: boolean };
 }
 
 export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function DoseTimePicker(
-  { type, startMs, onChange, now, isDark, notTakenYet = false, excludeId },
+  { type, startMs, onChange, now, isDark, notTakenYet = false, excludeId, demo },
   ref,
 ) {
   const { state } = useStopwatch();
-  const [mode, setMode]     = useState<AnchorMode>('start');
+  const [ownMode, setMode]  = useState<AnchorMode>('start');
+  const mode = demo?.mode ?? ownMode;
   const [value, setValue]   = useState(type.peakValue * 0.25);
   const [baseMs]            = useState(now);
   // Leaves room for a peak or comedown that falls on a later day than the start.
@@ -192,6 +196,7 @@ export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function D
             >
               {m.label}
             </Text>
+            {demo?.tapGraphTab && m.key === 'graph' && <TapDot isDark={isDark} />}
           </TouchableOpacity>
         ))}
       </View>
@@ -205,6 +210,8 @@ export const DoseTimePicker = forwardRef<DoseTimePickerHandle, Props>(function D
             others={others}
             now={now}
             isDark={isDark}
+            compact={!!demo}
+            showTouch={demo?.touchCurve}
           />
           {conflicts?.interactionPairs?.map(p => (
             <View

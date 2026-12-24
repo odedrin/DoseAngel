@@ -5,7 +5,8 @@
  * navigator. For each step it navigates to the right tab, measures the
  * registered target (see store/tourTargets.ts) with `measureInWindow`, and
  * draws a dimmed full-screen mask with a cutout around the target plus a
- * callout bubble with an arrow pointing at it.
+ * callout bubble with an arrow pointing at it. Steps with a `demo` show an
+ * animated card (components/TourDemos.tsx) above the bubble instead.
  *
  * Deliberately built with plain Views + the RN Animated API — no
  * react-native-reanimated (see project conventions) and no gesture
@@ -27,8 +28,11 @@ import {
 import type { LayoutChangeEvent, View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname, useRouter } from 'expo-router';
+import { IconSymbol } from '@/components/ui/icon-symbol';
+import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { TourStep, TourTab, useTour } from '@/store/TourContext';
+import { TourDemoView } from '@/components/TourDemos';
+import { TourDemo, TourStep, TourTab, useTour } from '@/store/TourContext';
 import { getTourTargetRef } from '@/store/tourTargets';
 
 export type Rect = { x: number; y: number; width: number; height: number };
@@ -78,23 +82,14 @@ function measureTarget(
   triesRef: React.MutableRefObject<number>,
   screenW: number,
   screenH: number,
-  // Only true when the rect will be drawn inside TourOverlay's own
-  // statusBarTranslucent Modal (its own main-step spotlight, and the tab
-  // icon ring). AddStopwatchModal's embedded spotlight (see
-  // useTourTargetRect below) measures and draws within its *own*,
-  // non-translucent Modal, so the two coordinate spaces already agree there
-  // — applying this offset in that case would push it the wrong way.
-  applyStatusBarOffset: boolean = true,
 ) {
   const ref = getTourTargetRef(targetId);
   const view = ref?.current as React.ComponentRef<typeof RNView> | null | undefined;
-  const toRect = (x: number, y: number, width: number, height: number): Rect =>
-    applyStatusBarOffset ? toModalRect(x, y, width, height) : { x, y, width, height };
 
   if (!view) {
     if (triesRef.current < MEASURE_MAX_TRIES) {
       triesRef.current += 1;
-      setTimeout(() => measureTarget(targetId, onRect, triesRef, screenW, screenH, applyStatusBarOffset), MEASURE_RETRY_MS);
+      setTimeout(() => measureTarget(targetId, onRect, triesRef, screenW, screenH), MEASURE_RETRY_MS);
     } else {
       onRect({ x: screenW / 2 - 1, y: screenH / 2 - 1, width: 2, height: 2 });
     }
@@ -105,13 +100,13 @@ function measureTarget(
     if (width === 0 && height === 0) {
       if (triesRef.current < MEASURE_MAX_TRIES) {
         triesRef.current += 1;
-        setTimeout(() => measureTarget(targetId, onRect, triesRef, screenW, screenH, applyStatusBarOffset), MEASURE_RETRY_MS);
+        setTimeout(() => measureTarget(targetId, onRect, triesRef, screenW, screenH), MEASURE_RETRY_MS);
       } else {
         onRect({ x: screenW / 2 - 1, y: screenH / 2 - 1, width: 2, height: 2 });
       }
       return;
     }
-    onRect(toRect(x, y, width, height));
+    onRect(toModalRect(x, y, width, height));
 
     // A target that just mounted (e.g. a card with wrapped multi-line text,
     // or right after a scroll) can report a size here before its layout has
@@ -120,29 +115,18 @@ function measureTarget(
     // too-small rect, cutting off content and misplacing the callout.
     setTimeout(() => {
       view.measureInWindow((x2: number, y2: number, width2: number, height2: number) => {
-        if (width2 > 0 || height2 > 0) onRect(toRect(x2, y2, width2, height2));
+        if (width2 > 0 || height2 > 0) onRect(toModalRect(x2, y2, width2, height2));
       });
     }, MEASURE_SETTLE_MS);
   });
 }
 
-/**
- * Reusable hook for any screen that needs to draw its own embedded tour
- * spotlight (see `TourStep.embeddedTarget`) — e.g. a component that must
- * open a modal before the real target even exists on screen. Mirrors the
- * measure-with-retry behavior TourOverlay uses for its own steps.
- */
-export function useTourTargetRect(
+/** Position of a registered target while `active`, for the tab icon ring. */
+function useTourTargetRect(
   targetId: string | null,
   active: boolean,
   screenW: number,
   screenH: number,
-  // See measureTarget's applyStatusBarOffset param. Defaults to false since
-  // this hook's original caller (AddStopwatchModal) draws its spotlight
-  // inside its own non-translucent Modal, where measured coordinates already
-  // match. TourOverlay passes true explicitly for its own (translucent-Modal)
-  // use of this same hook, the tab icon ring.
-  applyStatusBarOffset: boolean = false,
 ): Rect | null {
   const [rect, setRect] = useState<Rect | null>(null);
   const triesRef = useRef(0);
@@ -154,18 +138,12 @@ export function useTourTargetRect(
     }
     triesRef.current = 0;
     setRect(null);
-    measureTarget(targetId, setRect, triesRef, screenW, screenH, applyStatusBarOffset);
+    measureTarget(targetId, setRect, triesRef, screenW, screenH);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, targetId]);
 
   return rect;
 }
-
-// How long to wait before (re)presenting TourOverlay's own Modal right after
-// an embedded step's owning component (e.g. AddStopwatchModal) closes its
-// Modal — iOS only supports one presented native Modal at a time, so
-// presenting too early risks the two fighting over which one is on top.
-const EMBEDDED_TRANSITION_DELAY_MS = 380;
 
 export function TourOverlay() {
   const { active, stepIndex, steps, next, prev, skip } = useTour();
@@ -180,41 +158,9 @@ export function TourOverlay() {
   const fade = useRef(new Animated.Value(0)).current;
   const triesRef = useRef(0);
 
-  // Steps with `embeddedTarget` draw their own spotlight elsewhere (the
-  // component that owns the target renders it directly), so TourOverlay has
-  // nothing to show for them. If the step right before this one was
-  // embedded, hold off presenting until its Modal has had time to close.
-  const wasPrevStepEmbeddedRef = useRef(false);
-  const [readyToShow, setReadyToShow] = useState(true);
-
   // Secondary highlight around whichever tab icon this step lives on, so
   // it's always clear which screen the tour is currently talking about.
-  // Not shown for embedded steps: their owning component's Modal covers the
-  // tab bar entirely, so there's nothing to highlight there anyway.
-  const tabTargetId = step ? TAB_TARGET_ID[step.tab] : null;
-  const tabMeasureActive = active && !!step && !step.embeddedTarget && readyToShow;
-  // true: this ring is drawn inside TourOverlay's own translucent Modal below.
-  const tabRect = useTourTargetRect(tabTargetId, tabMeasureActive, screenW, screenH, true);
-
-  useEffect(() => {
-    if (!active || !step) {
-      setReadyToShow(true);
-      wasPrevStepEmbeddedRef.current = false;
-      return;
-    }
-    if (step.embeddedTarget) {
-      wasPrevStepEmbeddedRef.current = true;
-      setReadyToShow(false);
-      return;
-    }
-    if (wasPrevStepEmbeddedRef.current) {
-      wasPrevStepEmbeddedRef.current = false;
-      setReadyToShow(false);
-      const t = setTimeout(() => setReadyToShow(true), EMBEDDED_TRANSITION_DELAY_MS);
-      return () => clearTimeout(t);
-    }
-    setReadyToShow(true);
-  }, [active, stepIndex, step]);
+  const tabRect = useTourTargetRect(step ? TAB_TARGET_ID[step.tab] : null, active, screenW, screenH);
 
   // Step 1: get onto the right tab.
   useEffect(() => {
@@ -227,7 +173,7 @@ export function TourOverlay() {
 
   // Step 2: once we're on the right tab, measure the target (with retries).
   useEffect(() => {
-    if (!active || !step || step.embeddedTarget || !readyToShow) {
+    if (!active || !step?.targetId) {
       setRect(null);
       return;
     }
@@ -239,7 +185,7 @@ export function TourOverlay() {
     fade.setValue(0);
     measureTarget(step.targetId, setRect, triesRef, screenW, screenH);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, stepIndex, pathname, readyToShow]);
+  }, [active, stepIndex, pathname]);
 
   useEffect(() => {
     if (rect) {
@@ -247,26 +193,25 @@ export function TourOverlay() {
     }
   }, [rect, fade]);
 
-  if (!active || !step || step.embeddedTarget || !readyToShow) return null;
+  if (!active || !step) return null;
+
+  const nav = { stepIndex, total: steps.length, isDark, onNext: next, onPrev: prev, onSkip: skip };
 
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={skip}>
-      <Animated.View style={[styles.root, { opacity: rect ? fade : 0 }]}>
-        {rect && <SpotlightMask rect={rect} screenW={screenW} screenH={screenH} isDark={isDark} />}
-        {tabRect && <TabHighlightRing rect={tabRect} />}
-        {rect && (
+      <Animated.View style={[styles.root, { opacity: step.demo ? 1 : rect ? fade : 0 }]}>
+        {step.demo && <View style={[StyleSheet.absoluteFill, { backgroundColor: dimColor(isDark) }]} />}
+        {step.demo && <DemoStage key={step.id} step={step} demo={step.demo} screenW={screenW} {...nav} />}
+        {!step.demo && rect && <SpotlightMask rect={rect} screenW={screenW} screenH={screenH} isDark={isDark} />}
+        {tabRect && <TabBadge rect={tabRect} tab={step.tab} isDark={isDark} />}
+        {!step.demo && rect && (
           <Callout
             key={step.id}
             step={step}
-            stepIndex={stepIndex}
-            total={steps.length}
             rect={rect}
             screenW={screenW}
             screenH={screenH}
-            isDark={isDark}
-            onNext={next}
-            onPrev={prev}
-            onSkip={skip}
+            {...nav}
           />
         )}
       </Animated.View>
@@ -274,28 +219,21 @@ export function TourOverlay() {
   );
 }
 
-/**
- * `blockTouches` — when the mask is drawn inside TourOverlay's own Modal
- * there's nothing beneath it in that native window, so touches passing
- * through are harmless. When it's drawn embedded inside another screen's
- * real Modal (see `useTourTargetRect`/`embeddedTarget`), the real UI is
- * sitting right behind it and would otherwise still be tappable, so this
- * makes the dimmed area swallow touches. The hole itself is deliberately
- * left interactive either way, so the exact thing being spotlighted stays
- * usable.
- */
-export function SpotlightMask({
+function dimColor(isDark: boolean): string {
+  return isDark ? 'rgba(0,0,0,0.8)' : 'rgba(0,0,0,0.68)';
+}
+
+/** Dims everything except the spotlighted element. */
+function SpotlightMask({
   rect,
   screenW,
   screenH,
   isDark,
-  blockTouches = false,
 }: {
   rect: Rect;
   screenW: number;
   screenH: number;
   isDark: boolean;
-  blockTouches?: boolean;
 }) {
   const hole = {
     x: Math.max(0, rect.x - HOLE_PADDING),
@@ -303,11 +241,11 @@ export function SpotlightMask({
     width: rect.width + HOLE_PADDING * 2,
     height: rect.height + HOLE_PADDING * 2,
   };
-  const dim = isDark ? 'rgba(0,0,0,0.8)' : 'rgba(0,0,0,0.68)';
+  const dim = dimColor(isDark);
   const accent = '#4ECDC4';
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents={blockTouches ? 'auto' : 'none'}>
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <View style={[styles.dim, { top: 0, left: 0, right: 0, height: Math.max(0, hole.y), backgroundColor: dim }]} />
       <View
         style={[
@@ -350,30 +288,41 @@ export function SpotlightMask({
   );
 }
 
-const TAB_RING_PADDING = 8;
+// Same icons and labels as the tab bar in app/(tabs)/_layout.tsx.
+const TAB_FACE: Record<TourTab, { icon: React.ComponentProps<typeof IconSymbol>['name']; label: string }> = {
+  explore: { icon: 'waveform.path.ecg', label: 'Live' },
+  substances: { icon: 'book.fill', label: 'Substances' },
+  interactions: { icon: 'exclamationmark.triangle.fill', label: 'Combos' },
+  settings: { icon: 'gearshape.fill', label: 'Settings' },
+};
+
+const TAB_BADGE_W = 78;
 
 /**
- * A lightweight secondary highlight around the tab icon for whichever
- * screen the current step lives on. Deliberately just an outline — the tab
- * bar already sits behind SpotlightMask's dimming, so this doesn't need to
- * punch its own hole, just frame the icon clearly.
+ * Shows which screen the current step lives on. The real tab bar sits under
+ * the dimming, so this draws the tab again on top, at full brightness and
+ * covering the original.
  */
-export function TabHighlightRing({ rect }: { rect: Rect }) {
-  const accent = '#4ECDC4';
+function TabBadge({ rect, tab, isDark }: { rect: Rect; tab: TourTab; isDark: boolean }) {
+  const { icon, label } = TAB_FACE[tab];
+  const tint = isDark ? '#4ECDC4' : Colors.light.tint;
   return (
     <View
       pointerEvents="none"
-      style={{
-        position: 'absolute',
-        top: rect.y - TAB_RING_PADDING,
-        left: rect.x - TAB_RING_PADDING,
-        width: rect.width + TAB_RING_PADDING * 2,
-        height: rect.height + TAB_RING_PADDING * 2,
-        borderRadius: 10,
-        borderWidth: 2,
-        borderColor: accent,
-      }}
-    />
+      style={[
+        styles.tabBadge,
+        {
+          top: rect.y - 10, // clears the screen edge on phones without a home bar
+          left: rect.x + rect.width / 2 - TAB_BADGE_W / 2,
+          backgroundColor: isDark ? '#1E2022' : '#fff',
+        },
+      ]}
+    >
+      <IconSymbol size={26} name={icon} color={tint} />
+      <Text style={[styles.tabBadgeText, { color: tint }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>
+        {label}
+      </Text>
+    </View>
   );
 }
 
@@ -387,34 +336,119 @@ function clamp(value: number, min: number, max: number): number {
 const BOTTOM_CHROME_RESERVE = 66;
 const EDGE_MARGIN = 12;
 
-export function Callout({
-  step,
-  stepIndex,
-  total,
-  rect,
-  screenW,
-  screenH,
-  isDark,
-  onNext,
-  onPrev,
-  onSkip,
-}: {
-  step: TourStep;
+interface NavProps {
   stepIndex: number;
   total: number;
-  rect: Rect;
-  screenW: number;
-  screenH: number;
   isDark: boolean;
   onNext: () => void;
   onPrev: () => void;
   onSkip: () => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const bg = isDark ? '#1E2022' : '#fff';
+}
+
+/** The text and buttons inside every bubble. */
+function BubbleContent({ step, stepIndex, total, isDark, onNext, onPrev, onSkip }: NavProps & { step: TourStep }) {
   const textColor = isDark ? '#ECEDEE' : '#11181C';
   const subColor = isDark ? '#9BA1A6' : '#687076';
-  const accent = '#4ECDC4';
+  return (
+    <>
+      <View style={styles.bubbleHeader}>
+        <Text style={[styles.stepCounter, { color: subColor }]}>
+          {stepIndex + 1} of {total}
+        </Text>
+        <TouchableOpacity onPress={onSkip} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Text style={[styles.skipText, { color: subColor }]}>Skip</Text>
+        </TouchableOpacity>
+      </View>
+      <Text style={[styles.title, { color: textColor }]}>{step.title}</Text>
+      <Text style={[styles.body, { color: subColor }]}>{step.body}</Text>
+      <View style={styles.buttonRow}>
+        {stepIndex > 0 ? (
+          <TouchableOpacity onPress={onPrev} style={styles.backBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Text style={[styles.backText, { color: subColor }]}>Back</Text>
+          </TouchableOpacity>
+        ) : (
+          <View />
+        )}
+        <TouchableOpacity onPress={onNext} style={[styles.nextBtn, { backgroundColor: '#4ECDC4' }]}>
+          <Text style={styles.nextText}>{stepIndex + 1 === total ? 'Done' : 'Next'}</Text>
+        </TouchableOpacity>
+      </View>
+    </>
+  );
+}
+
+// The demo never shrinks below this, so it stays readable.
+const MIN_DEMO_SCALE = 0.5;
+
+/**
+ * A demo card with the bubble under it, centred between the status bar and
+ * the tab bar. The card is laid out at full size and then scaled down as far
+ * as needed, so the bubble and its buttons fit on any phone.
+ */
+function DemoStage({ step, demo, screenW, ...nav }: NavProps & { step: TourStep; demo: TourDemo; screenW: number }) {
+  const insets = useSafeAreaInsets();
+  const { isDark } = nav;
+  const [stageH, setStageH] = useState(0);
+  const [bubbleH, setBubbleH] = useState(0);
+  const [cardH, setCardH] = useState(0);
+
+  const width = Math.min(380, screenW - EDGE_MARGIN * 2);
+  const top = insets.top + EDGE_MARGIN;
+  const bottom = insets.bottom + BOTTOM_CHROME_RESERVE;
+  const ready = stageH > 0 && bubbleH > 0 && cardH > 0;
+  const room = stageH - top - bottom - GAP - bubbleH;
+  const scale = ready ? Math.max(MIN_DEMO_SCALE, Math.min(1, room / cardH)) : 1;
+  const surface = isDark ? '#1E2022' : '#fff';
+
+  return (
+    <View
+      style={[StyleSheet.absoluteFill, styles.stage, { paddingTop: top, paddingBottom: bottom, opacity: ready ? 1 : 0 }]}
+      onLayout={e => setStageH(e.nativeEvent.layout.height)}
+    >
+      {/* Decoration for screen readers and touches alike: the bubble says it all */}
+      <View
+        style={{ width, height: cardH * scale }}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <View
+          style={[
+            styles.demoCard,
+            { width, backgroundColor: surface, borderColor: isDark ? '#3A3D40' : '#E5E5EA', transform: [{ scale }] },
+          ]}
+          onLayout={e => setCardH(e.nativeEvent.layout.height)}
+        >
+          {/* 2: the card's border */}
+          <TourDemoView demo={demo} width={width - 2} isDark={isDark} />
+        </View>
+      </View>
+      <View
+        style={[styles.bubble, styles.stageBubble, { width: Math.min(BUBBLE_MAX_W, width), backgroundColor: surface }]}
+        onLayout={e => setBubbleH(e.nativeEvent.layout.height)}
+      >
+        <BubbleContent step={step} {...nav} />
+      </View>
+    </View>
+  );
+}
+
+const BUBBLE_MAX_W = 320;
+
+function Callout({
+  step,
+  rect,
+  screenW,
+  screenH,
+  ...nav
+}: NavProps & {
+  step: TourStep;
+  rect: Rect;
+  screenW: number;
+  screenH: number;
+}) {
+  const insets = useSafeAreaInsets();
+  const bg = nav.isDark ? '#1E2022' : '#fff';
 
   // Height isn't known until the bubble itself has laid out (the text can
   // wrap to any number of lines), so the first render is measured
@@ -425,7 +459,7 @@ export function Callout({
     setBubbleHeight(prev => (prev === h ? prev : h));
   };
 
-  const BUBBLE_W = Math.min(320, screenW - 32);
+  const BUBBLE_W = Math.min(BUBBLE_MAX_W, screenW - 32);
   const hole = {
     x: Math.max(0, rect.x - HOLE_PADDING),
     y: Math.max(0, rect.y - HOLE_PADDING),
@@ -453,11 +487,15 @@ export function Callout({
   // that could walk the bubble straight down over the exact content it's
   // meant to explain. Better to slightly crowd a screen edge than hide the
   // thing being pointed at.
-  const finalTop = !measured
+  const besideHole = !measured
     ? idealTop
     : placeBelow
       ? Math.max(holeBottom + GAP, Math.min(idealTop, maxBottomEdge - h))
       : Math.min(hole.y - GAP - h, Math.max(idealTop, minTop));
+
+  // Except when that would push the buttons off the screen: then covering a
+  // bit of the target is the lesser evil.
+  const finalTop = clamp(besideHole, minTop, Math.max(minTop, screenH - insets.bottom - EDGE_MARGIN - h));
 
   // Only draw the little arrow tail when the bubble actually landed where
   // it was aimed — once clamping kicks in (e.g. the spotlighted element is
@@ -496,34 +534,46 @@ export function Callout({
           },
         ]}
       >
-        <View style={styles.bubbleHeader}>
-          <Text style={[styles.stepCounter, { color: subColor }]}>
-            {stepIndex + 1} of {total}
-          </Text>
-          <TouchableOpacity onPress={onSkip} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Text style={[styles.skipText, { color: subColor }]}>Skip</Text>
-          </TouchableOpacity>
-        </View>
-        <Text style={[styles.title, { color: textColor }]}>{step.title}</Text>
-        <Text style={[styles.body, { color: subColor }]}>{step.body}</Text>
-        <View style={styles.buttonRow}>
-          {stepIndex > 0 ? (
-            <TouchableOpacity onPress={onPrev} style={styles.backBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={[styles.backText, { color: subColor }]}>Back</Text>
-            </TouchableOpacity>
-          ) : (
-            <View />
-          )}
-          <TouchableOpacity onPress={onNext} style={[styles.nextBtn, { backgroundColor: accent }]}>
-            <Text style={styles.nextText}>{stepIndex + 1 === total ? 'Done' : 'Next'}</Text>
-          </TouchableOpacity>
-        </View>
+        <BubbleContent step={step} {...nav} />
       </View>
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  tabBadge: {
+    position: 'absolute',
+    width: TAB_BADGE_W,
+    alignItems: 'center',
+    height: 50,
+    paddingTop: 4,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#4ECDC4',
+  },
+  tabBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 15,
+  },
+  stage: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: GAP,
+  },
+  // Absolute, so its own height never depends on the space left for it.
+  demoCard: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: 'hidden',
+    transformOrigin: 'top',
+  },
+  stageBubble: {
+    position: 'relative',
+  },
   root: {
     flex: 1,
   },

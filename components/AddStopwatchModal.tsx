@@ -6,7 +6,6 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -16,10 +15,7 @@ import { RedoseWarningModal } from '@/components/RedoseWarningModal';
 import { StartTimePrompt } from '@/components/StartTimePrompt';
 import { SubstanceQuickInfo } from '@/components/SubstanceQuickInfo';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Callout, SpotlightMask, useTourTargetRect } from '@/components/TourOverlay';
 import { useInteractionGuard } from '@/hooks/use-interaction-guard';
-import { useTour } from '@/store/TourContext';
-import { useTourTarget } from '@/store/tourTargets';
 import {
   getInteraction,
   INTERACTION_COLOR,
@@ -29,12 +25,6 @@ import {
 } from '@/constants/interactions';
 import type { ActiveStopwatch, StopwatchType } from '@/types/models';
 import { formatDuration, totalDuration } from '@/engine/curveEngine';
-
-// How long to wait after the tour asks this sheet to open before actually
-// presenting its Modal — gives TourOverlay's own Modal (for the previous
-// step) time to finish closing first, since iOS only supports one presented
-// native Modal at a time.
-const TOUR_OPEN_DELAY_MS = 380;
 
 // Let the expand animation settle before measuring whether the opened row
 // still fits in the list.
@@ -51,7 +41,8 @@ interface Props {
   now: number;
 }
 
-function TypeRow({
+/** One substance in the list. Exported for the onboarding tour. */
+export function TypeRow({
   item,
   isDark,
   onStart,
@@ -66,7 +57,6 @@ function TypeRow({
   allTypes,
   now,
   onOpenPage,
-  tourTargetId,
 }: {
   item: StopwatchType;
   isDark: boolean;
@@ -84,21 +74,12 @@ function TypeRow({
   allTypes: StopwatchType[];
   now: number;
   onOpenPage: (typeId: string) => void;
-  /**
-   * When set, this row's star registers itself as a tour target under this
-   * id (see `live.favoriteStar` in TOUR_STEPS) — used for exactly one row
-   * (the first one rendered) so the tour has a single stable element to
-   * spotlight. Every other row registers under a throwaway id nobody looks
-   * up, so this hook can always be called unconditionally.
-   */
-  tourTargetId?: string;
 }) {
   const textColor    = isDark ? '#ECEDEE' : '#11181C';
   const subColor     = isDark ? '#9BA1A6' : '#687076';
   const rowBg        = isDark ? '#1E2022' : '#F5F5F7';
   const border       = isDark ? '#2A2D2F' : '#E5E5EA';
   const warningColor = warningStatus ? INTERACTION_COLOR[warningStatus] : undefined;
-  const starRef = useTourTarget(tourTargetId ?? `_unused:${item.id}`);
 
   const rowRef = useRef<React.ComponentRef<typeof View>>(null);
   useEffect(() => {
@@ -145,7 +126,6 @@ function TypeRow({
         </Text>
       </View>
       <TouchableOpacity
-        ref={starRef}
         onPress={() => onToggleFavorite(item.id)}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         style={styles.starBtn}
@@ -236,26 +216,6 @@ export function AddStopwatchModal({ visible, onClose, isDark, now }: Props) {
     runningCounts.set(type.id, (runningCounts.get(type.id) ?? 0) + 1);
   }
 
-  // Onboarding tour: the "Mark a favorite" step spotlights the real star on
-  // the first row of this sheet, so it needs to be able to open the sheet
-  // itself. See store/TourContext.tsx (embeddedTarget) and TourOverlay.tsx.
-  const tour = useTour();
-  const { width: screenW, height: screenH } = useWindowDimensions();
-  const tourStep = tour.active ? tour.steps[tour.stepIndex] : null;
-  const tourWantsOpen = tourStep?.id === 'live-favorite';
-  const [tourReady, setTourReady] = useState(false);
-
-  useEffect(() => {
-    if (tourWantsOpen) {
-      const t = setTimeout(() => setTourReady(true), TOUR_OPEN_DELAY_MS);
-      return () => clearTimeout(t);
-    }
-    setTourReady(false);
-  }, [tourWantsOpen]);
-
-  const effectiveVisible = visible || tourReady;
-  const favoriteStarRect = useTourTargetRect('live.favoriteStar', tourReady, screenW, screenH);
-
   // Precompute worst interaction for each type vs currently active stopwatches
   const warningMap = useMemo(() => {
     const activeTypeIds = typeIdsInInteractionWindow(state.activeStopwatches, state.types, Date.now());
@@ -273,17 +233,17 @@ export function AddStopwatchModal({ visible, onClose, isDark, now }: Props) {
       if (worst) map.set(type.id, worst.status);
     }
     return map;
-  // effectiveVisible: recompute on open, since windows expire with time.
-  }, [state.activeStopwatches, state.types, effectiveVisible]); // eslint-disable-line react-hooks/exhaustive-deps
+  // visible: recompute on open, since windows expire with time.
+  }, [state.activeStopwatches, state.types, visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Clear pending warning whenever the sheet is closed externally
   useEffect(() => {
-    if (!effectiveVisible) {
+    if (!visible) {
       onCancel();
       setTimePromptType(null);
       setExpandedId(null);
     }
-  }, [effectiveVisible]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Start a type: close the sheet only if no interaction warning was triggered.
   // If a warning was triggered, the sheet stays open and the warning modal appears on top.
@@ -345,14 +305,9 @@ export function AddStopwatchModal({ visible, onClose, isDark, now }: Props) {
       : []),
   ];
 
-  // Whichever row renders first is the one the "Mark a favorite" tour step
-  // spotlights — deliberately dynamic rather than a fixed id, since which
-  // type ends up first depends on existing favorites.
-  const firstItemId = sections[0]?.data[0]?.id;
-
   return (
     <Modal
-      visible={effectiveVisible}
+      visible={visible}
       transparent
       animationType="slide"
       onRequestClose={onClose}
@@ -396,7 +351,6 @@ export function AddStopwatchModal({ visible, onClose, isDark, now }: Props) {
               allTypes={state.types}
               now={now}
               onOpenPage={openPage}
-              tourTargetId={item.id === firstItemId ? 'live.favoriteStar' : undefined}
             />
           )}
         />
@@ -434,34 +388,6 @@ export function AddStopwatchModal({ visible, onClose, isDark, now }: Props) {
         onConfirm={handleConfirm}
         onCancel={onCancel}
       />
-
-      {/* Onboarding tour: "Mark a favorite" step, embedded here (rather than
-          drawn by TourOverlay) because the star it explains only exists once
-          this sheet is open. Rendered as an absoluteFill overlay inside this
-          same Modal for the same one-native-Modal-at-a-time reason as above. */}
-      {tourReady && tourStep && favoriteStarRect && (
-        <>
-          <SpotlightMask
-            rect={favoriteStarRect}
-            screenW={screenW}
-            screenH={screenH}
-            isDark={isDark}
-            blockTouches
-          />
-          <Callout
-            step={tourStep}
-            stepIndex={tour.stepIndex}
-            total={tour.steps.length}
-            rect={favoriteStarRect}
-            screenW={screenW}
-            screenH={screenH}
-            isDark={isDark}
-            onNext={tour.next}
-            onPrev={tour.prev}
-            onSkip={tour.skip}
-          />
-        </>
-      )}
     </Modal>
   );
 }

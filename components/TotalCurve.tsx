@@ -60,6 +60,10 @@ interface Props {
   others: SumContributor[];
   now: number;
   isDark: boolean;
+  /** Tour only: just the times and the graph, without the controls below it. */
+  compact?: boolean;
+  /** Tour only: shows a fingertip on the dose's curve. */
+  showTouch?: boolean;
 }
 
 const clampSpan = (span: number) => Math.min(MAX_SPAN, Math.max(MIN_SPAN, span));
@@ -73,7 +77,7 @@ function fitView(type: StopwatchType, startMs: number, others: SumContributor[],
   return { start: (from + to) / 2 - span / 2, span };
 }
 
-export function TotalCurve({ type, startMs, onChangeStart, others, now, isDark }: Props) {
+export function TotalCurve({ type, startMs, onChangeStart, others, now, isDark, compact = false, showTouch = false }: Props) {
   const [width, setWidth] = useState(0);
   const [view, setView]   = useState<View2D>(() => fitView(type, startMs, others, now));
   const gesture = useRef<Gesture | null>(null);
@@ -197,6 +201,7 @@ export function TotalCurve({ type, startMs, onChangeStart, others, now, isDark }
   const nowX = x(now);
   const startX = x(startMs);
   const labelLeft = nowX > width - 34;
+  const touchMs = peakMs + type.peakDuration / 2;
 
   return (
     <View style={styles.root}>
@@ -287,12 +292,18 @@ export function TotalCurve({ type, startMs, onChangeStart, others, now, isDark }
                 </>
               )}
               <Circle cx={startX} cy={BASE} r={6} fill={type.color} stroke={surface} strokeWidth={2} />
+              {showTouch && (
+                <Circle
+                  cx={x(touchMs)} cy={y(evaluate(type, touchMs - startMs)) + 16} r={17}
+                  fill={textColor} fillOpacity={0.4}
+                />
+              )}
             </Svg>
           </View>
         )}
       </View>
 
-      <View style={styles.zoomRow}>
+      {!compact && <View style={styles.zoomRow}>
         {[
           { key: 'out', icon: 'minus.magnifyingglass' as const, a11y: 'Zoom out', onPress: () => zoom(ZOOM_STEP) },
           { key: 'fit', label: 'Fit', a11y: 'Show all doses', onPress: () => setView(fitView(type, startMs, others, now)) },
@@ -311,13 +322,13 @@ export function TotalCurve({ type, startMs, onChangeStart, others, now, isDark }
               : <Text style={[styles.zoomText, { color: textColor }]}>{b.label}</Text>}
           </TouchableOpacity>
         ))}
-      </View>
+      </View>}
 
-      <Text style={[styles.hint, { color: subColor }]}>
+      {!compact && <Text style={[styles.hint, { color: subColor }]}>
         {others.length > 0
           ? 'Drag the filled curve to move the dose. The thick line is the total with it, the dotted line without it.'
           : 'Drag the filled curve to move the dose.'}
-      </Text>
+      </Text>}
     </View>
   );
 }

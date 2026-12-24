@@ -844,6 +844,36 @@ export function StopwatchProvider({ children }: { children: React.ReactNode }) {
 // Hook
 // ---------------------------------------------------------------------------
 
+/**
+ * Lets the onboarding tour show real components on sample data. Everything
+ * inside sees these doses instead of the user's, with the interaction checks
+ * at their defaults. The actions still reach the real store, so only wrap
+ * things that can't be touched.
+ */
+export function StopwatchDemoProvider({ types, activeStopwatches, children }: {
+  types: StopwatchType[];
+  activeStopwatches: ActiveStopwatch[];
+  children: React.ReactNode;
+}) {
+  const real = useStopwatch();
+  return (
+    <StopwatchContext.Provider value={{
+      ...real,
+      state: {
+        ...real.state,
+        types,
+        activeStopwatches,
+        showInteractionWarnings: true,
+        showInteractionBadges: true,
+        alwaysShowAlcohol: true,
+        alwaysShowCannabis: false,
+      },
+    }}>
+      {children}
+    </StopwatchContext.Provider>
+  );
+}
+
 export function useStopwatch(): StopwatchContextValue {
   const ctx = useContext(StopwatchContext);
   if (!ctx) throw new Error('useStopwatch must be used inside <StopwatchProvider>');

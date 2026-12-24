@@ -1007,7 +1007,10 @@
 <span class="file">├── SwipeRow.tsx               </span><span class="comment">— Swipe left for Remove, right for Edit time, on Live rows. PanResponder + Animated, no Reanimated</span>
 <span class="file">├── DoseDetail.tsx             </span><span class="comment">— Inline collapsible detail for one dose on the Live screen: timing, current phase, onset/peak/fades/done clock times, interactions with what else is active, plus Edit time and Remove. Rendered in the row, not in a Modal</span>
 <span class="file">├── SimpleMode.tsx             </span><span class="comment">— Simple mode banner (status + exit), turn-on pill (hidden while on), and the post-first-dose suggestion prompt</span>
-<span class="file">└── TourOverlay.tsx            </span><span class="comment">— First-run spotlight tour overlay: measures a registered target and draws the cutout plus callout</span>
+<span class="file">├── DoseRow.tsx                </span><span class="comment">: one running dose's row, shared by Live and the tour</span>
+<span class="file">├── TapDot.tsx                 </span><span class="comment">: fingertip tap used in the tour's animations</span>
+<span class="file">├── TourDemos.tsx              </span><span class="comment">: the tour's animations, real components playing on sample data (StopwatchDemoProvider). Nothing is stored</span>
+<span class="file">└── TourOverlay.tsx            </span><span class="comment">: first-run tour. Spotlights a registered target, or shows an animated card, with the text next to it</span>
 
 <span class="dir">hooks/</span>
 <span class="file">├── use-interaction-guard.ts</span><span class="comment">— Wraps any action that puts a dose on the timeline (start now, schedule, confirm, reschedule) with the interaction and redose checks. computeDoseConflicts is the pure check; guardDose runs it and either performs the action or holds it behind a warning</span>
@@ -1181,7 +1184,7 @@ interface PlanMarker {
         </li>
         <li class="roadmap-item" style="border-left:3px solid var(--teal); display:flex; gap:14px; align-items:flex-start;">
           <span style="color:var(--teal); font-weight:800; flex-shrink:0;">5</span>
-          <div><strong>Onboarding &amp; in-app guidance</strong><p><em>For the next tour update:</em> cover the alcohol and cannabis lines in the add sheet's details, and their toggles in Settings. First-time users currently have no guidance beyond the disclosure screen. Add lightweight onboarding that explains the core loop (track → graph → plan) without being intrusive. Options to explore: a short walkthrough on first launch (skippable), contextual empty-state hints (e.g. "Tap + to start tracking your first substance"), tooltip overlays on key UI elements, and a persistent <strong>How it works</strong> page accessible from Settings. The goal is to make the superposition model and plan/graph features discoverable without requiring users to read external documentation.</p></div>
+          <div><strong>Onboarding &amp; in-app guidance</strong><p><em>Current tour (Dec 2026), 7 steps:</em> track a dose, the graph, your doses, check before you take it (with the alcohol and cannabis lines), choose the right time, combos, substances. Steps 2, 3 and 5 are animated; Simple mode is left out until it is more useful, and a replay with it on skips the time step. <em>Original idea:</em> Add lightweight onboarding that explains the core loop (track → graph → plan) without being intrusive. Options to explore: a short walkthrough on first launch (skippable), contextual empty-state hints (e.g. "Tap + to start tracking your first substance"), tooltip overlays on key UI elements, and a persistent <strong>How it works</strong> page accessible from Settings. The goal is to make the superposition model and plan/graph features discoverable without requiring users to read external documentation.</p></div>
         </li>
         <li class="roadmap-item" style="border-left:3px solid var(--teal); display:flex; gap:14px; align-items:flex-start;">
           <span style="color:var(--teal); font-weight:800; flex-shrink:0;">6</span>

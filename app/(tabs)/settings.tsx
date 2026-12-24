@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Alert,
   Linking,
@@ -18,7 +18,6 @@ import { useStopwatch } from '@/store/StopwatchContext';
 import { DisclosureModal } from '@/components/DisclosureModal';
 import { PLANS_ENABLED } from '@/constants/features';
 import { useTour } from '@/store/TourContext';
-import { useTourTarget } from '@/store/tourTargets';
 import { SimpleModeBanner, confirmExitSimpleMode } from '@/components/SimpleMode';
 
 const SCHEME_OPTIONS: { label: string; value: ColorSchemePreference }[] = [
@@ -34,21 +33,6 @@ export default function SettingsScreen() {
   const { colorSchemePreference, setColorScheme } = useColorSchemePreference();
   const [disclosureVisible, setDisclosureVisible] = useState(false);
   const tour = useTour();
-
-  // Onboarding tour target — see store/TourContext.tsx for the step copy.
-  const harmReductionTourRef = useTourTarget('settings.harmReduction');
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-
-  // Tab screens stay mounted, so this ScrollView can still be scrolled down
-  // from an earlier visit when the tour lands here, leaving the spotlighted
-  // card above the top of the screen. Reset to the top whenever this step
-  // becomes active so the ring is always fully visible.
-  useEffect(() => {
-    if (tour.active && tour.steps[tour.stepIndex]?.id === 'settings-harm') {
-      scrollRef.current?.scrollTo({ y: 0, animated: true });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tour.active, tour.stepIndex]);
 
   const bgColor   = isDark ? '#000' : '#F2F2F7';
   const cardBg    = isDark ? '#1E2022' : '#fff';
@@ -136,11 +120,7 @@ export default function SettingsScreen() {
   blocks.push(
     <View key="harm-reduction">
       <Text style={[styles.groupLabel, { color: subColor }]}>Harm Reduction</Text>
-      {/* Tour ref lives on the card itself, not the group wrapper above —
-          the wrapper has no width constraint of its own and stretches
-          full-bleed, which measured wider than the screen. The card has
-          the marginHorizontal that actually matches what's drawn on screen. */}
-      <View ref={harmReductionTourRef} style={[styles.card, { backgroundColor: cardBg }]}>
+      <View style={[styles.card, { backgroundColor: cardBg }]}>
         <View style={[styles.row, { borderBottomColor: sepColor }]}>
           <View style={styles.rowText}>
             <Text style={[styles.rowTitle, { color: textColor }]}>Interaction Badges</Text>
@@ -184,8 +164,6 @@ export default function SettingsScreen() {
           />
         </View>
       </View>
-      {/* A separate card, so the one the tour spotlights stays short enough
-          to fit on screen next to its callout. */}
       <View style={[styles.card, styles.secondCard, { backgroundColor: cardBg }]}>
         <View style={[styles.row, { borderBottomColor: sepColor }]}>
           <View style={styles.rowText}>
@@ -308,7 +286,7 @@ export default function SettingsScreen() {
         <View style={[styles.sep, { backgroundColor: sepColor }]} />
         <TouchableOpacity
           style={styles.infoRow}
-          onPress={() => tour.start()}
+          onPress={() => tour.start({ simpleMode: state.simpleMode })}
           activeOpacity={0.6}
         >
           <Text style={[styles.infoLabel, { color: subColor }]}>Interactive tour</Text>
@@ -370,7 +348,6 @@ export default function SettingsScreen() {
     <SafeAreaView style={[styles.root, { backgroundColor: bgColor }]}>
       <SimpleModeBanner />
       <ScrollView
-        ref={scrollRef}
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
       >

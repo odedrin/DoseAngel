@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,9 +15,7 @@ import { PLANS_ENABLED } from '@/constants/features';
 import { Colors } from '@/constants/theme';
 import { effectiveElapsed, useStopwatch } from '@/store/StopwatchContext';
 import {
-  currentPhase,
   formatElapsed,
-  progressFraction,
   totalDuration,
 } from '@/engine/curveEngine';
 import { Graph, GraphNavBar } from '@/components/Graph';
@@ -30,6 +29,8 @@ import { formatOffset } from '@/utils/formatOffset';
 import { formatClock } from '@/utils/formatClock';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { DoseDetail } from '@/components/DoseDetail';
+import { DoseRow } from '@/components/DoseRow';
+import { TourGraphDemo, tourDemoDoses } from '@/components/TourDemos';
 import { SwipeRow } from '@/components/SwipeRow';
 import { StartTimePrompt } from '@/components/StartTimePrompt';
 import { InteractionWarningModal } from '@/components/InteractionWarningModal';
@@ -43,13 +44,11 @@ const TICK_MS = 1000;
 const UNDO_MS = 8000;
 
 
-// Onboarding tour: synthetic ids for illustrative demo data. Several tour
-// steps explain UI (the legend, the plan overlay chips) that has nothing to
-// point at on a fresh install — no active doses, no plans yet. Rather than
-// touching real persisted state, the relevant steps render one fake entry
-// that only exists for the duration of that step, never written to storage.
-const TOUR_DEMO_STOPWATCH_ID = '__tour_demo_stopwatch__';
+// Onboarding tour: id of the example plan chip, which is never stored.
 const TOUR_DEMO_PLAN_ID = '__tour_demo_plan__';
+
+// Leaves room under the tour's spotlight for its text on short screens.
+const clampDemoHeight = (screenH: number) => Math.max(160, Math.min(320, screenH - 560));
 
 export default function LiveGraphScreen() {
   const colorScheme = useColorScheme() ?? 'light';
@@ -59,6 +58,7 @@ export default function LiveGraphScreen() {
   // running dose of the same substance, or with a new set of overlaps).
   const startNowGuard = useInteractionGuard();
 
+  const { height: screenH } = useWindowDimensions();
   const [now, setNow] = useState(Date.now);
   const [visiblePlanIds, setVisiblePlanIds] = useState<Set<string>>(new Set());
   const graphRef = useRef<GraphRef>(null);
@@ -127,24 +127,16 @@ export default function LiveGraphScreen() {
     }
   }, [state.activeStopwatches.length]);
 
-  // Onboarding tour demo data — "the graph", "everything you're tracking",
-  // and "show or hide a dose" all explain the legend/graph, which are empty
-  // on a fresh install. While any of these steps is active and nothing real
-  // is running, show one illustrative dose instead (frozen ~35% through its
-  // curve, a good spot to see onset/comeup/peak all at once).
-  const showTrackingDemo = (tourStepId === 'live-graph' || tourStepId === 'live-legend' || tourStepId === 'live-visibility')
-    && state.activeStopwatches.length === 0;
-  const demoType = useMemo(
-    () => state.types.find(t => t.isBuiltIn && t.isSubstance) ?? state.types[0],
-    [state.types],
-  );
-  const demoStartTime = demoType ? now - Math.round(totalDuration(demoType) * 0.35) : now;
-  const demoStopwatch: ActiveStopwatch | null = (showTrackingDemo && demoType) ? {
-    id: TOUR_DEMO_STOPWATCH_ID,
-    typeId: demoType.id,
-    startTime: demoStartTime,
-  } : null;
-  const displayStopwatches: ActiveStopwatch[] = demoStopwatch ? [demoStopwatch] : state.activeStopwatches;
+  // Onboarding tour: the graph is empty on a fresh install, so while its step
+  // is showing, sample doses stand in for the real ones. Never stored.
+  const showDemo = tourStepId === 'live-graph';
+  const displayStopwatches: ActiveStopwatch[] = showDemo ? tourDemoDoses(now) : state.activeStopwatches;
+
+  // A replay can start with this screen still scrolled down.
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (tour.active) scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [tour.active]);
 
   // Scheduled doses are plans, so they stay in their own section until the
   // user confirms taking one. The clock reaching their start time is not
@@ -167,9 +159,6 @@ export default function LiveGraphScreen() {
   // than leaving Graph to default to all active stopwatches) so hiding stays
   // in sync with the off-screen indicators below.
   const graphEntries: GraphEntry[] = useMemo(() => {
-    if (showTrackingDemo && demoType) {
-      return [{ type: demoType, startTime: demoStartTime }];
-    }
     return state.activeStopwatches
       .filter(sw => !hiddenGraphIds.has(sw.id))
       .flatMap(sw => {
@@ -179,7 +168,7 @@ export default function LiveGraphScreen() {
         // point of scheduling), but its own curve is drawn as a ghost.
         return [{ type: tp, startTime: now - effectiveElapsed(sw, now), hypothetical: !!sw.scheduled }];
       });
-  }, [state.activeStopwatches, state.types, hiddenGraphIds, now, showTrackingDemo, demoType, demoStartTime]);
+  }, [state.activeStopwatches, state.types, hiddenGraphIds, now]);
 
   const toggleGraphVisibility = useCallback((id: string) => {
     setHiddenGraphIds(prev => {
@@ -319,6 +308,7 @@ export default function LiveGraphScreen() {
     <SafeAreaView style={[styles.root, { backgroundColor: bgColor }]}>
       <SimpleModeBanner />
       <ScrollView
+        ref={scrollRef}
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -381,22 +371,26 @@ export default function LiveGraphScreen() {
             <Text style={[styles.timerSuffix, { color: subColor }]}>since first dose</Text>
           </View>
 
-          <Graph
-            ref={graphRef}
-            currentTime={now}
-            height={320}
-            colorScheme={colorScheme}
-          overrideEntries={graphEntries}
-          planMarkers={planMarkers.length > 0 ? planMarkers : undefined}
-          planCurves={planCurves.length > 0 ? planCurves : undefined}
-          onIsPanned={setIsGraphPanned}
-          onIsDay={setIsGraphDay}
-          onViewChange={(s, e) => setVisibleWindow({ start: s, end: e })}
-        />
+          {showDemo ? (
+            <TourGraphDemo height={clampDemoHeight(screenH)} isDark={isDark} />
+          ) : (
+            <Graph
+              ref={graphRef}
+              currentTime={now}
+              height={320}
+              colorScheme={colorScheme}
+              overrideEntries={graphEntries}
+              planMarkers={planMarkers.length > 0 ? planMarkers : undefined}
+              planCurves={planCurves.length > 0 ? planCurves : undefined}
+              onIsPanned={setIsGraphPanned}
+              onIsDay={setIsGraphDay}
+              onViewChange={(s, e) => setVisibleWindow({ start: s, end: e })}
+            />
+          )}
 
         {/* Off-screen indicators */}
         {(() => {
-          if (!visibleWindow) return null;
+          if (!visibleWindow || showDemo) return null;
           const offLeft = state.activeStopwatches.filter(sw => {
             if (hiddenGraphIds.has(sw.id)) return false;
             const type = state.types.find(t => t.id === sw.typeId);
@@ -498,18 +492,7 @@ export default function LiveGraphScreen() {
             runningStopwatches.map(sw => {
               const type = state.types.find(t => t.id === sw.typeId);
               if (!type) return null;
-              const isDemo = sw.id === TOUR_DEMO_STOPWATCH_ID;
-              const elapsed   = effectiveElapsed(sw, now);
-              const total     = totalDuration(type);
-              const phase     = currentPhase(type, elapsed);
-              const progress  = progressFraction(type, elapsed);
               const isSelected = selectedIds.has(sw.id);
-              const isHiddenFromGraph = hiddenGraphIds.has(sw.id);
-
-              const onsetW  = type.onsetDuration  / total;
-              const comeupW = type.comeupDuration / total;
-              const peakW   = type.peakDuration   / total;
-
               const isExpanded = expandedId === sw.id && !isSelectMode;
 
               return (
@@ -528,76 +511,20 @@ export default function LiveGraphScreen() {
                   active={swipedId === sw.id}
                   onActivate={() => setSwipedId(sw.id)}
                   onClose={closeSwiped}
-                  disabled={isDemo || isSelectMode}
+                  disabled={isSelectMode}
                 >
-                <TouchableOpacity
-                  style={[
-                    styles.legendRow,
-                    styles.legendRowInner,
-                    !isSelectMode && isHiddenFromGraph && styles.legendRowHidden,
-                  ]}
-                  onPress={isDemo ? undefined : (isSelectMode ? () => handleRowPress(sw.id) : () => toggleExpanded(sw.id))}
-                  onLongPress={isDemo ? undefined : () => handleLongPress(sw.id)}
-                  activeOpacity={0.6}
-                >
-                  {/* Color stripe — greyed out when excluded from the graph */}
-                  <View style={[styles.colorStripe, { backgroundColor: !isSelectMode && isHiddenFromGraph ? cardBorder : type.color }]} />
-
-                  {/* Info block */}
-                  <View style={styles.rowInfo}>
-                    <View style={styles.rowTopLine}>
-                      <Text style={[styles.rowName, { color: textColor }]} numberOfLines={1}>
-                        {type.name}
-                      </Text>
-                      {!isSelectMode && isHiddenFromGraph && (
-                        <View style={[styles.hiddenPill, { borderColor: cardBorder }]}>
-                          <Text style={[styles.hiddenPillText, { color: subColor }]}>hidden</Text>
-                        </View>
-                      )}
-                      <View style={[styles.phasePill, { borderColor: type.color }]}>
-                        <Text style={[styles.phaseText, { color: type.color }]}>{phase}</Text>
-                      </View>
-                    </View>
-                    <Text style={[styles.rowTime, { color: subColor }]}>
-                      {formatElapsed(elapsed)} / {formatElapsed(total)}
-                    </Text>
-                    {/* Phase progress bar */}
-                    <View style={styles.phaseTrack}>
-                      <View style={{ width: `${onsetW * 100}%`, height: '100%', backgroundColor: type.color, opacity: 0.3 }} />
-                      <View style={{ width: `${comeupW * 100}%`, height: '100%', backgroundColor: type.color, opacity: 0.6 }} />
-                      <View style={{ width: `${peakW * 100}%`, height: '100%', backgroundColor: type.color, opacity: 1 }} />
-                      <View style={{ flex: 1, height: '100%', backgroundColor: type.color, opacity: 0.35 }} />
-                      <View style={[styles.phaseCursor, { left: `${progress * 100}%` as any, backgroundColor: isDark ? '#fff' : '#000' }]} />
-                    </View>
-                  </View>
-
-                  {/* Actions or checkbox */}
-                  {isSelectMode ? (
-                    <View style={[
-                      styles.checkbox,
-                      { borderColor: isSelected ? accent : cardBorder },
-                      isSelected && { backgroundColor: accent },
-                    ]}>
-                      {isSelected && <Text style={styles.checkmark}>✓</Text>}
-                    </View>
-                  ) : (
-                    /* One large target. Edit and Remove live in the detail
-                       below, since they are far less frequent than hiding. */
-                    <TouchableOpacity
-                      style={[styles.eyeBtn, { borderColor: cardBorder }]}
-                      onPress={isDemo ? undefined : () => toggleGraphVisibility(sw.id)}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityRole="button"
-                      accessibilityLabel={isHiddenFromGraph ? 'Show on graph' : 'Hide from graph'}
-                    >
-                      <IconSymbol
-                        name={isHiddenFromGraph ? 'eye.slash' : 'eye'}
-                        size={20}
-                        color={isHiddenFromGraph ? subColor : accent}
-                      />
-                    </TouchableOpacity>
-                  )}
-                </TouchableOpacity>
+                  <DoseRow
+                    stopwatch={sw}
+                    type={type}
+                    now={now}
+                    isDark={isDark}
+                    hiddenFromGraph={hiddenGraphIds.has(sw.id)}
+                    selectMode={isSelectMode}
+                    selected={isSelected}
+                    onPress={isSelectMode ? () => handleRowPress(sw.id) : () => toggleExpanded(sw.id)}
+                    onLongPress={() => handleLongPress(sw.id)}
+                    onToggleGraph={() => toggleGraphVisibility(sw.id)}
+                  />
                 </SwipeRow>
 
                 {isExpanded && (
@@ -1008,13 +935,6 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 13, textAlign: 'center', lineHeight: 20 },
 
   // Legend rows
-  legendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingRight: 12,
-    gap: 10,
-  },
   legendRowHidden: {
     opacity: 0.45,
   },
@@ -1022,9 +942,6 @@ const styles = StyleSheet.create({
   // separator sits below the detail rather than between it and its row.
   rowWrap: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  legendRowInner: {
-    borderBottomWidth: 0,
   },
   detailWrap: {
     paddingHorizontal: 14,
@@ -1039,69 +956,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
-  hiddenPill: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1,
-    flexShrink: 0,
-  },
-  hiddenPillText: {
-    fontSize: 10,
-    fontWeight: '600',
-    letterSpacing: 0.2,
-  },
-  colorStripe: {
-    width: 4,
-    alignSelf: 'stretch',
-  },
-  rowInfo: {
-    flex: 1,
-    paddingVertical: 10,
-  },
-  rowTopLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 3,
-    flexWrap: 'nowrap',
-  },
   rowName: {
     fontSize: 14,
     fontWeight: '600',
     flexShrink: 1,
-  },
-  phasePill: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1,
-    flexShrink: 0,
-  },
-  phaseText: {
-    fontSize: 10,
-    fontWeight: '600',
-    letterSpacing: 0.2,
-  },
-  rowTime: {
-    fontSize: 12,
-    fontVariant: ['tabular-nums'],
-    marginBottom: 5,
-  },
-  phaseTrack: {
-    height: 5,
-    borderRadius: 3,
-    flexDirection: 'row',
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  phaseCursor: {
-    position: 'absolute',
-    top: -2,
-    width: 2,
-    height: 9,
-    borderRadius: 1,
-    marginLeft: -1,
   },
   fab: {
     position: 'absolute',
@@ -1149,20 +1007,6 @@ const styles = StyleSheet.create({
   actionBtnText: {
     fontSize: 14,
     fontWeight: '600',
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  checkmark: {
-    color: '#000',
-    fontSize: 12,
-    fontWeight: '800',
   },
 
   // Off-screen indicator pills

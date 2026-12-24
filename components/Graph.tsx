@@ -95,6 +95,10 @@ interface GraphProps {
   /** Current wall-clock time in ms — updated by parent's interval */
   currentTime: number;
   height?: number;
+  /** Default: the full window width. */
+  width?: number;
+  /** Zoom to start at, in ms. Default: fit everything. */
+  initialWindowMs?: number;
   colorScheme: 'light' | 'dark';
   /**
    * When provided, renders these entries instead of the context's active
@@ -122,10 +126,11 @@ interface GraphProps {
 }
 
 export const Graph = forwardRef<GraphRef, GraphProps>(function Graph(
-  { currentTime, height = 280, colorScheme, overrideEntries, planMarkers, planCurves, onIsPanned, onIsDay, onViewChange },
+  { currentTime, height = 280, width: widthProp, initialWindowMs = 0, colorScheme, overrideEntries, planMarkers, planCurves, onIsPanned, onIsDay, onViewChange },
   ref,
 ) {
-  const { width } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
+  const width = widthProp ?? windowWidth;
   const { state } = useStopwatch();
   const isDark = colorScheme === 'dark';
 
@@ -136,7 +141,7 @@ export const Graph = forwardRef<GraphRef, GraphProps>(function Graph(
   // panOffsetMs: how far the center of the view is shifted from "now"
   // windowMs: explicit duration in ms (0 = auto-computed from data)
   const [panOffsetMs, setPanOffsetMs] = useState(0);
-  const [windowMs, setWindowMs] = useState(0);
+  const [windowMs, setWindowMs] = useState(initialWindowMs);
 
   // Day-view highlight state — set by showDay(), cleared by any other navigation
   const [isDay, setIsDay] = useState(false);
