@@ -1249,6 +1249,26 @@ interface PlanMarker {
           <p>iOS and Android home screen widget showing the live curve and current status (active substance, phase, time to next milestone) without opening the app. On iOS, pair with a Live Activity for Lock Screen and Dynamic Island display while a substance is active. Fully on-device, no data leaves the phone, consistent with the app's offline-only design.</p>
         </div>
         <div class="roadmap-item">
+          <strong>Lock screen widget</strong>
+          <p>A lock screen widget for iOS, separate from the Live Activity described under Home screen widget, and for Android where the phone supports it. Shows the current phase and time to the next one. Substance names should be hidden by default, since anyone nearby can read a lock screen (same rule as dose reminders, §4.6).</p>
+        </div>
+        <div class="roadmap-item">
+          <strong>Notification settings</strong>
+          <p>Options on top of the current on/off toggle (§4.6): how long before a scheduled dose to be notified (at the time, or some minutes earlier), and possibly showing the substance name, sound, and a repeat if the dose is still unconfirmed. Early reminders need their own text, since the current one says the dose is due.</p>
+        </div>
+        <div class="roadmap-item">
+          <strong>Languages</strong>
+          <p>Switch the app language in Settings, following the phone's language by default. Includes a <strong>Report a bad translation</strong> button that opens a pre-filled email with the language, screen and text, so nothing is sent unless the user sends it. <em>Technical notes:</em> all UI strings first need to move out of the components into translation files, and right-to-left languages need a layout check. Safety text (interaction notes, warnings, consent) should be reviewed by a fluent speaker before a language ships. <em>Open question:</em> which languages come first.</p>
+        </div>
+        <div class="roadmap-item">
+          <strong>Usage calendar</strong>
+          <p>Month view of which substances were taken on which days, for personal tracking. Tapping a day lists its doses. Builds on the History log above, because doses are currently removed some time after they end. On the device only, with a way to delete entries or everything. Tone stays neutral: no streaks or scores that could reward use.</p>
+        </div>
+        <div class="roadmap-item">
+          <strong>Dose notes</strong>
+          <p>Free text on a dose (e.g. "half dose"), plus optional custom fields the user defines, such as amount, source or mood. Editable from the dose's details on Live, and kept in the History log and Usage calendar. Notes do not change the curve or the interaction checks, and the app should say so where it matters (a "half dose" note still draws the full curve).</p>
+        </div>
+        <div class="roadmap-item">
           <strong>User-defined interactions</strong>
           <p>Let users add their own interaction/combo entries — severity, description, source note — for pairs not covered by the curated TripSit-sourced INTERACTIONS database. Most relevant for substances created via + Add Substance, which can currently only use a bundled substance's interactions as a whole. Would need a clear visual distinction from the curated, sourced entries (e.g. an "unverified / self-reported" badge) so users don't mistake a personal note for a vetted harm-reduction source.</p>
         </div>
