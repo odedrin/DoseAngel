@@ -1,9 +1,9 @@
 /**
  * TourContext — drives the first-time-user spotlight walkthrough.
  *
- * Steps are static config, each naming a tab and a `targetId` that matches
+ * Steps are static config, each naming a tab and either a `targetId`, matching
  * an id registered via `useTourTarget` (see tourTargets.ts) on the relevant
- * screen. TourOverlay (rendered once at the app root) reads this context,
+ * screen, or a `demo` to play (see components/TourDemos.tsx). TourOverlay (rendered once at the app root) reads this context,
  * navigates to the right tab, measures the target, and draws the spotlight.
  *
  * Persistence mirrors the existing DisclosureModal pattern in app/_layout.tsx:
@@ -14,88 +14,74 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 
-export type TourTab = 'explore' | 'plan' | 'interactions' | 'settings';
+export type TourTab = 'explore' | 'substances' | 'interactions' | 'settings';
+
+/** Animations drawn by components/TourDemos.tsx. */
+export type TourDemo = 'doses' | 'details' | 'time';
 
 export type TourStep = {
   id: string;
   tab: TourTab;
-  targetId: string;
   title: string;
   body: string;
-  /**
-   * When true, this step's spotlight lives inside another screen's own
-   * component (e.g. a modal that must be opened first) rather than being
-   * drawn by TourOverlay's own Modal. TourOverlay renders nothing for these
-   * steps; the owning component reads TourContext itself and draws its own
-   * spotlight using the same SpotlightMask/Callout building blocks.
-   */
-  embeddedTarget?: boolean;
-};
+} & (
+  /** Spotlights a registered element on the tab's screen. */
+  | { targetId: string; demo?: undefined }
+  /** Plays a demo on a card above the text, for UI that isn't on screen yet. */
+  | { demo: TourDemo; targetId?: undefined }
+);
 
+// Basics first (1 to 3), so someone who skips after them can use the app.
 export const TOUR_STEPS: TourStep[] = [
   {
     id: 'live-fab',
     tab: 'explore',
     targetId: 'live.fab',
     title: 'Track a dose',
-    body: 'Tap + whenever you take a dose. It starts timing immediately, and you can adjust the exact time afterward if you log it a little late.',
+    body: "Tap + and pick what you're taking. Start it now, or choose another time.",
   },
   {
-    id: 'live-favorite',
-    tab: 'explore',
-    targetId: 'live.favoriteStar',
-    embeddedTarget: true,
-    title: 'Mark a favorite',
-    body: 'Tap the star next to any substance to favorite it. Favorites float to the top of this list, so the ones you use most are always one tap away.',
-  },
-  {
+    // The Live screen swaps in sample doses while this step is showing.
     id: 'live-graph',
     tab: 'explore',
     targetId: 'live.graph',
-    title: 'The graph on the Live screen',
-    body: "Every dose you're tracking shows up here, layered together in real time. You can see what phase each one is in and how it's expected to progress.",
+    title: 'See where you are',
+    body: 'Each dose is a curve, and the red line is now. With several doses, a combined line adds them up. These are estimates, so your experience may differ.',
   },
   {
-    id: 'live-legend',
+    id: 'live-doses',
     tab: 'explore',
-    targetId: 'live.legend',
-    title: "Everything you're tracking",
-    body: 'Active doses are listed here. Tap ✎ to correct a start time, or ✕ to remove one.',
+    demo: 'doses',
+    title: 'Your doses',
+    body: 'Tap a dose for details. Tap the eye to hide it from the graph. Swipe right to edit its time, or left to remove it.',
   },
   {
-    id: 'live-visibility',
+    id: 'add-details',
     tab: 'explore',
-    targetId: 'live.legend',
-    title: 'Show or hide a dose',
-    body: "Tap any dose in this list to drop its curve off the graph above, or tap it again to bring it back. Useful when you're tracking several things and only want to focus on one or two. Hide All / Show All does it for everything at once.",
+    demo: 'details',
+    title: 'Check before you take it',
+    body: "In the + list, tap a substance to see its timing and how it mixes with alcohol and anything you're tracking. You can add cannabis, or turn alcohol off, in Settings.",
   },
   {
-    id: 'plan-chips',
-    tab: 'plan',
-    targetId: 'plan.chips',
-    title: 'Plan ahead',
-    body: "Reduce uncertainty by planning ahead: build a plan, and DoseAngel will help you avoid dangerous combinations and time your doses correctly.",
-  },
-  {
-    id: 'live-plan-preview',
+    id: 'add-time',
     tab: 'explore',
-    targetId: 'live.planToggle',
-    title: 'Preview it on Live',
-    body: "Once a plan exists, tap it here to preview it on this graph, showing exactly when you plan to take each dose. Want the full predicted curve instead of just the start time? Switch to Full curve under Settings, Plan overlay.",
+    demo: 'time',
+    title: 'Choose the right time',
+    body: "Pick when it starts, peaks or wears off. Or open Graph and drag the dose to see how it overlaps with what's running or scheduled. A smooth curve doesn't mean a safe mix.",
   },
   {
     id: 'combos-intro',
     tab: 'interactions',
     targetId: 'combos.example',
     title: 'Check a combo',
-    body: "Tap two substances here anytime to see documented interaction risk between them, sourced from TripSit. This example shows ketamine and alcohol, a combination with documented risk.",
+    body: "Pick any two substances to see the known risks. DoseAngel also warns you when you add a dose that interacts with one you're tracking.",
   },
   {
-    id: 'settings-harm',
-    tab: 'settings',
-    targetId: 'settings.harmReduction',
-    title: 'Settings',
-    body: "Toggles live here for interaction warnings, redose alerts, your substance library, graph overlays, and appearance. You can also replay this tour anytime from the About section.",
+    id: 'substances-intro',
+    tab: 'substances',
+    targetId: 'substances.search',
+    title: 'Look up a substance',
+    body: 'See how long it lasts and what to avoid. You can also adjust its timing or add your own. Replay this tour anytime from Settings.',
   },
 ];
 
@@ -105,7 +91,7 @@ type TourContextValue = {
   active: boolean;
   stepIndex: number;
   steps: TourStep[];
-  start: () => void;
+  start: (options?: { simpleMode?: boolean }) => void;
   next: () => void;
   prev: () => void;
   skip: () => void;
@@ -117,30 +103,32 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [active, setActive] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
+  const [steps, setSteps] = useState(TOUR_STEPS);
 
-  // Whether the tour is completed or skipped, it always finishes on the
-  // Settings tab (the last step) — send the person back to the Live screen
-  // rather than leaving them wherever the tour happened to end.
+  // Completed or skipped, always end on the Live screen rather than wherever
+  // the tour happened to stop.
   const finish = useCallback(() => {
     setActive(false);
     AsyncStorage.setItem(TOUR_KEY, 'true');
     router.navigate('/explore');
   }, [router]);
 
-  const start = useCallback(() => {
+  const start = useCallback(({ simpleMode = false }: { simpleMode?: boolean } = {}) => {
+    // Simple mode starts doses straight away, with no time picker to explain.
+    setSteps(simpleMode ? TOUR_STEPS.filter(s => s.demo !== 'time') : TOUR_STEPS);
     setStepIndex(0);
     setActive(true);
   }, []);
 
   const next = useCallback(() => {
     setStepIndex(i => {
-      if (i + 1 >= TOUR_STEPS.length) {
+      if (i + 1 >= steps.length) {
         finish();
         return i;
       }
       return i + 1;
     });
-  }, [finish]);
+  }, [finish, steps.length]);
 
   const prev = useCallback(() => {
     setStepIndex(i => Math.max(0, i - 1));
@@ -151,8 +139,8 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
   }, [finish]);
 
   const value = useMemo<TourContextValue>(
-    () => ({ active, stepIndex, steps: TOUR_STEPS, start, next, prev, skip }),
-    [active, stepIndex, start, next, prev, skip],
+    () => ({ active, stepIndex, steps, start, next, prev, skip }),
+    [active, stepIndex, steps, start, next, prev, skip],
   );
 
   return <TourContext.Provider value={value}>{children}</TourContext.Provider>;

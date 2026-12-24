@@ -1,9 +1,9 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react';
+import React, { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react';
 import { PanResponder, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
-import Svg, { G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { evaluate, totalDuration } from '@/engine/curveEngine';
+import { sumGradientStops } from '@/engine/sumGradient';
 import { effectiveElapsed, useStopwatch } from '@/store/StopwatchContext';
-import { Colors } from '@/constants/theme';
 import type { StopwatchType } from '@/types/models';
 
 // ---------------------------------------------------------------------------
@@ -13,6 +13,13 @@ import type { StopwatchType } from '@/types/models';
 export interface GraphEntry {
   type: StopwatchType;
   startTime: number;
+  /**
+   * A dose that is planned but not confirmed taken. Drawn in the same
+   * dotted, faded style as Plan overlay curves so it reads as "not real
+   * yet", with no past/future split: the whole curve is hypothetical,
+   * even the part before now.
+   */
+  hypothetical?: boolean;
 }
 
 /** A vertical start-time marker shown in plan mode instead of full curves */
@@ -47,6 +54,7 @@ export interface GraphRef {
 const PAD = { top: 20, right: 16, bottom: 44, left: 46 };
 const SAMPLES     = 150;               // halved for render performance
 const BUFFER_MS   = 20 * 60_000;       // 20-minute padding on each end
+const SUM_CYCLE_PX = 30;               // sum line: length of one run through its colours
 const MIN_WINDOW  =  1 * 3_600_000;    //  1 hour minimum zoom
 const MAX_WINDOW  = 24 * 3_600_000;    // 24 hour maximum zoom
 
@@ -87,6 +95,10 @@ interface GraphProps {
   /** Current wall-clock time in ms — updated by parent's interval */
   currentTime: number;
   height?: number;
+  /** Default: the full window width. */
+  width?: number;
+  /** Zoom to start at, in ms. Default: fit everything. */
+  initialWindowMs?: number;
   colorScheme: 'light' | 'dark';
   /**
    * When provided, renders these entries instead of the context's active
@@ -114,10 +126,11 @@ interface GraphProps {
 }
 
 export const Graph = forwardRef<GraphRef, GraphProps>(function Graph(
-  { currentTime, height = 280, colorScheme, overrideEntries, planMarkers, planCurves, onIsPanned, onIsDay, onViewChange },
+  { currentTime, height = 280, width: widthProp, initialWindowMs = 0, colorScheme, overrideEntries, planMarkers, planCurves, onIsPanned, onIsDay, onViewChange },
   ref,
 ) {
-  const { width } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
+  const width = widthProp ?? windowWidth;
   const { state } = useStopwatch();
   const isDark = colorScheme === 'dark';
 
@@ -128,7 +141,7 @@ export const Graph = forwardRef<GraphRef, GraphProps>(function Graph(
   // panOffsetMs: how far the center of the view is shifted from "now"
   // windowMs: explicit duration in ms (0 = auto-computed from data)
   const [panOffsetMs, setPanOffsetMs] = useState(0);
-  const [windowMs, setWindowMs] = useState(0);
+  const [windowMs, setWindowMs] = useState(initialWindowMs);
 
   // Day-view highlight state — set by showDay(), cleared by any other navigation
   const [isDay, setIsDay] = useState(false);
@@ -422,6 +435,11 @@ export const Graph = forwardRef<GraphRef, GraphProps>(function Graph(
       entries.reduce((s, e) => s + evaluate(e.type, t - e.startTime), 0),
     );
 
+    // Colours of whatever is adding to the sum at each moment
+    const sumStops = sumGradientStops(
+      entries, wStart, wEnd, now, (SUM_CYCLE_PX / cw) * wDur, isDark ? '#777' : '#888',
+    );
+
     // ── Split index (past vs future) ──────────────────────────────────────
     let splitIdx = times.findIndex(t => t >= now);
     if (splitIdx < 0) splitIdx = times.length;
@@ -432,8 +450,21 @@ export const Graph = forwardRef<GraphRef, GraphProps>(function Graph(
     // ── Per-entry curves ──────────────────────────────────────────────────
     const swPaths = entries.map(e => {
       const vals = times.map(t => evaluate(e.type, t - e.startTime));
+      if (e.hypothetical) {
+        // One unbroken ghost curve — splitting it at "now" would render the
+        // earlier half as something that actually happened.
+        return {
+          color: e.type.color,
+          hypothetical: true,
+          past: '',
+          future: '',
+          ghost: buildPath(times, vals, 0, times.length, mapT, mapV),
+        };
+      }
       return {
         color:  e.type.color,
+        hypothetical: false,
+        ghost:  '',
         past:   buildPath(times, vals, 0, Math.min(splitIdx + 1, times.length), mapT, mapV),
         future: buildPath(times, vals, Math.max(splitIdx - 1, 0), times.length, mapT, mapV),
       };
@@ -507,14 +538,16 @@ export const Graph = forwardRef<GraphRef, GraphProps>(function Graph(
       color: m.color,
     }));
 
-    return { sumPastPath, sumFuturePath, swPaths, planCurvePaths, xTicks, yTicks, nowX, planMarkerLines, wDur };
-  }, [currentTime, state, overrideEntries, planMarkers, planCurves, cw, ch, panOffsetMs, windowMs]);
+    return { sumPastPath, sumFuturePath, sumStops, swPaths, planCurvePaths, xTicks, yTicks, nowX, planMarkerLines, wDur };
+  }, [currentTime, state, overrideEntries, planMarkers, planCurves, cw, ch, panOffsetMs, windowMs, isDark]);
 
   // Keep wDurRef in sync so gesture handlers always have the current value
   wDurRef.current = data.wDur;
 
   // ── Theme colours ─────────────────────────────────────────────────────────
-  const sumColor  = Colors[colorScheme].tint;
+  // Colons from useId are not safe inside url(#...)
+  const sumGradientId = `sum${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const sumStroke = `url(#${sumGradientId})`;
   const textColor = isDark ? '#777' : '#888';
   const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
   const axisColor = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.12)';
@@ -522,6 +555,19 @@ export const Graph = forwardRef<GraphRef, GraphProps>(function Graph(
   return (
     <View style={{ width, height }} {...panResponder.panHandlers}>
       <Svg width={width} height={height}>
+        {/* Sum line colours. userSpaceOnUse, since a flat path has no bounding box to scale to */}
+        <Defs>
+          <LinearGradient
+            id={sumGradientId}
+            gradientUnits="userSpaceOnUse"
+            x1={PAD.left} y1={0} x2={PAD.left + cw} y2={0}
+          >
+            {data.sumStops.map((s, i) => (
+              <Stop key={i} offset={s.offset} stopColor={s.color} stopOpacity={1} />
+            ))}
+          </LinearGradient>
+        </Defs>
+
         {/* Horizontal grid lines */}
         {data.yTicks.map((tick, i) => (
           <Line key={`hg-${i}`} x1={PAD.left} y1={tick.y} x2={PAD.left + cw} y2={tick.y} stroke={gridColor} strokeWidth={1} />
@@ -541,14 +587,21 @@ export const Graph = forwardRef<GraphRef, GraphProps>(function Graph(
           ) : null,
         )}
 
+        {/* Scheduled-but-unconfirmed doses — same ghost style as plan curves */}
+        {data.swPaths.map((p, i) =>
+          p.ghost ? (
+            <Path key={`swg-${i}`} d={p.ghost} stroke={p.color} strokeWidth={1} fill="none" strokeOpacity={0.35} strokeDasharray="3,5" />
+          ) : null,
+        )}
+
         {/* Sum curve — past (solid) */}
         {data.sumPastPath ? (
-          <Path d={data.sumPastPath} stroke={sumColor} strokeWidth={2.5} fill="none" />
+          <Path d={data.sumPastPath} stroke={sumStroke} strokeWidth={2.5} fill="none" />
         ) : null}
 
-        {/* Sum curve — future (dashed, half-opacity) */}
+        {/* Sum curve: future (dashed, slightly faded) */}
         {data.sumFuturePath ? (
-          <Path d={data.sumFuturePath} stroke={sumColor} strokeWidth={2.5} fill="none" strokeOpacity={0.45} strokeDasharray="8,5" />
+          <Path d={data.sumFuturePath} stroke={sumStroke} strokeWidth={2.5} fill="none" strokeOpacity={0.7} strokeDasharray="8,5" />
         ) : null}
 
         {/* Plan curves — ghost fill + thin dashed outline */}

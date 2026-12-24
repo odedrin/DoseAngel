@@ -125,7 +125,7 @@ export function StopwatchCard({
             {/* Elapsed / Total */}
             <View style={styles.valueBlock}>
               <Text style={[styles.valueText, { color: textColor }]}>
-                {formatElapsed(elapsed)}
+                {elapsed < 0 ? `in ${formatElapsed(-elapsed + 999)}` : formatElapsed(elapsed)}
               </Text>
               <Text style={[styles.valueUnit, { color: subColor }]}>
                 {' '}/ {formatDuration(total)}

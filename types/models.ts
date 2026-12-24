@@ -33,7 +33,7 @@ export interface StopwatchType {
   /** Offset phase duration in ms (peakValue → 0) */
   offsetDuration: number;
 
-  /** Maximum amplitude */
+  /** Maximum amplitude. PEAK_VALUE for every type, so all curves share one scale. */
   peakValue: number;
   /**
    * Fraction of peakValue that onset reaches at the onset/comeup boundary.
@@ -44,6 +44,20 @@ export interface StopwatchType {
   onsetShape: CurveShape;
   comeupShape: CurveShape;
   offsetShape: CurveShape;
+
+  /**
+   * Plasma elimination half-life in ms (substances only). Used to keep
+   * interaction warnings active after the felt effects end: see
+   * interactionWindowEnd() in engine/curveEngine.ts. Undefined means the
+   * warning window ends with the effect curve.
+   */
+  halfLifeMs?: number;
+
+  /**
+   * User-added substances only: id of the bundled substance whose interactions
+   * (and half-life) this one uses. Undefined means no interaction data.
+   */
+  interactionsLikeId?: string;
 
   /** Built-in types cannot be deleted */
   isBuiltIn?: boolean;
@@ -84,6 +98,15 @@ export interface ActiveStopwatch {
    * Does not include the current ongoing pause (if any).
    */
   totalPausedMs?: number;
+  /**
+   * True while this is a *plan*, not a record: the user scheduled the dose
+   * but has not confirmed taking it. A scheduled dose stays in the Live
+   * screen's Scheduled section even once its start time has passed (the
+   * countdown flips to "5m ago"), because the clock arriving is not
+   * evidence the dose was taken. Confirming clears the flag; until then it
+   * contributes nothing to the real sum.
+   */
+  scheduled?: boolean;
 }
 
 // ---------------------------------------------------------------------------

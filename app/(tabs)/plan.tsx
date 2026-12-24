@@ -28,6 +28,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { SimpleModeBanner } from '@/components/SimpleMode';
 
 const TICK_MS = 2_000;
 
@@ -379,7 +380,7 @@ export default function PlanScreen() {
     ),
   ];
 
-  const planInteractionPairs: WarningPair[] = getActiveInteractions(planSubstanceIds)
+  const planInteractionPairs: WarningPair[] = getActiveInteractions(state.types.filter(t => planSubstanceIds.includes(t.id)))
     .sort((a, b) => INTERACTION_SEVERITY[a.interaction.status] - INTERACTION_SEVERITY[b.interaction.status])
     .map(p => ({
       nameA: state.types.find(t => t.id === p.idA)?.name ?? p.idA,
@@ -433,6 +434,7 @@ export default function PlanScreen() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: bgColor }]}>
+      <SimpleModeBanner />
 
       {/* Screen headline */}
       <View style={styles.headline}>

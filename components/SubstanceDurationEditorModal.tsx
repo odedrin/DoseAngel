@@ -4,7 +4,7 @@
  * Lets a user edit a built-in/substance type's phase durations (onset,
  * comeup, peak, offset) in place, using wheel/drum pickers — never a name
  * change, and never for custom (already fully-editable) types. Reached from
- * the same TypeCard row that also offers "Customize" (duplicate into a new
+ * the substance page's menu, which also offers "Make a custom copy" (duplicate into a new
  * custom copy); this modal edits the substance itself.
  *
  * Persistence: saving dispatches through StopwatchContext's

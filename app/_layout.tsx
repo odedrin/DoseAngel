@@ -9,6 +9,7 @@ import { StopwatchProvider } from '@/store/StopwatchContext';
 import { ColorSchemeProvider } from '@/store/ColorSchemeContext';
 import { DisclosureModal } from '@/components/DisclosureModal';
 import { ConsentGate } from '@/components/ConsentGate';
+import { DoseReminders } from '@/components/DoseReminders';
 import { TourOverlay } from '@/components/TourOverlay';
 import { TourProvider, hasTourCompleted, useTour } from '@/store/TourContext';
 
@@ -109,6 +110,9 @@ function RootLayoutInner() {
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          {/* iOS 26 defaults to a see-through header that floats over the page and
+              hides its top. An opaque one makes the page start below it. */}
+          <Stack.Screen name="substance/[id]" options={{ title: '', headerTransparent: false }} />
           <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
         </Stack>
         <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
@@ -128,6 +132,7 @@ function RootLayoutInner() {
       )}
 
       <TourOverlay />
+      <DoseReminders />
     </StopwatchProvider>
   );
 }

@@ -1,5 +1,5 @@
 /**
- * Check a Combo — one of the four permanent tabs (Live, Plan, Combos,
+ * Check a Combo — one of the four permanent tabs (Live, Substances, Combos,
  * Settings). A dedicated substance-vs-substance comparison tool: tap one
  * substance to see interaction badges on every other substance, tap a
  * second to see the full explanation in the card below.
@@ -10,7 +10,7 @@
  *
  * IMPORTANT: badges here are shown unconditionally, ignoring
  * state.showInteractionBadges. That toggle only controls the incidental
- * badges shown in the Add Stopwatch / Substances Library lists — this
+ * badges shown in the Add Stopwatch sheet — this
  * screen's entire purpose is checking combinations, so hiding badges here
  * would defeat the point even if the user has turned them off elsewhere.
  */
@@ -25,6 +25,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { SimpleModeBanner } from '@/components/SimpleMode';
 import { useLocalSearchParams } from 'expo-router';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useStopwatch } from '@/store/StopwatchContext';
@@ -35,6 +36,7 @@ import {
 } from '@/constants/interactions';
 import type { StopwatchType } from '@/types/models';
 import { useTourTarget } from '@/store/tourTargets';
+import { psychonautWikiUrl } from '@/utils/psychonautWikiUrl';
 import { useTour } from '@/store/TourContext';
 
 // Onboarding tour: the "Check a combo" step shows a real worked example
@@ -58,12 +60,6 @@ function badgeIcon(status: InteractionStatus): string {
        : status === 'Low Risk & Decrease'   ? '↓'
        : status === 'Low Risk & No Synergy' ? '▲'
        : '⚠';
-}
-
-/** Derive the PsychonautWiki article URL from a substance name. */
-function psychonautWikiUrl(name: string): string {
-  const slug = name.replace(/\s*\(.*?\)\s*/g, '').trim();
-  return `https://psychonautwiki.org/wiki/${encodeURIComponent(slug)}`;
 }
 
 export default function CheckComboScreen() {
@@ -159,21 +155,21 @@ export default function CheckComboScreen() {
   const getName = (id: string) => state.types.find(t => t.id === id)?.name ?? id;
 
   // Badges vs. the single selected substance — guides picking the second.
+  const findType = (id: string) => state.types.find(t => t.id === id);
   const badgeMap = useMemo(() => {
     const map = new Map<string, InteractionStatus>();
     if (selected.length !== 1) return map;
-    const [primaryId] = selected;
+    const primary = substances.find(s => s.id === selected[0]);
+    if (!primary) return map;
     for (const s of substances) {
-      if (s.id === primaryId) continue;
-      const interaction = getInteraction(primaryId, s.id);
+      const interaction = getInteraction(primary, s);
       if (interaction) map.set(s.id, interaction.status);
     }
     return map;
   }, [selected, substances]);
 
-  const pairInteraction = selected.length === 2
-    ? getInteraction(selected[0], selected[1])
-    : undefined;
+  const [typeA, typeB] = selected.map(findType);
+  const pairInteraction = typeA && typeB ? getInteraction(typeA, typeB) : undefined;
 
   const hint =
     selected.length === 0 ? 'Tap a substance to begin.' :
@@ -182,6 +178,7 @@ export default function CheckComboScreen() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: bgColor }]}>
+      <SimpleModeBanner />
       {/* ── Screen headline (matches Live / Plan) ── */}
       <View style={styles.headline}>
         <Text style={[styles.headlineTitle, { color: textColor }]}>Check a Combo</Text>
@@ -278,12 +275,15 @@ export default function CheckComboScreen() {
                 <React.Fragment key={id}>
                   {i > 0 && <Text style={[styles.explainPlus, { color: subColor }]}>+</Text>}
                   <Text style={[styles.explainName, { color: textColor }]}>{getName(id)}</Text>
-                  <TouchableOpacity
-                    hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                    onPress={() => Linking.openURL(psychonautWikiUrl(getName(id)))}
-                  >
-                    <Text style={[styles.explainWiki, { color: subColor }]}>ⓘ</Text>
-                  </TouchableOpacity>
+                  {/* Substances the user added have no page to link to. */}
+                  {findType(id)?.isBuiltIn && (
+                    <TouchableOpacity
+                      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                      onPress={() => Linking.openURL(psychonautWikiUrl(getName(id)))}
+                    >
+                      <Text style={[styles.explainWiki, { color: subColor }]}>ⓘ</Text>
+                    </TouchableOpacity>
+                  )}
                 </React.Fragment>
               ))}
             </View>

@@ -13,7 +13,8 @@ import {
 import Svg, { Path, Line } from 'react-native-svg';
 import { evaluate, totalDuration } from '@/engine/curveEngine';
 import type { CurveShape, StopwatchType } from '@/types/models';
-import { TYPE_COLORS } from '@/constants/defaultTypes';
+import { PEAK_VALUE, TYPE_COLORS } from '@/constants/defaultTypes';
+import { INTERACTION_SOURCES } from '@/constants/interactions';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -178,18 +179,16 @@ interface Props {
   onSave: (type: Omit<StopwatchType, 'id'> | StopwatchType) => void;
   onClose: () => void;
   isDark: boolean;
-  /** When true and `initial` is unset, this is a brand-new substance (not a generic custom type). Only affects header copy and default naming. */
-  creatingSubstance?: boolean;
 }
 
-export function TypeEditorModal({ visible, initial, onSave, onClose, isDark, creatingSubstance = false }: Props) {
-  const [name, setName] = useState('New Type');
+export function TypeEditorModal({ visible, initial, onSave, onClose, isDark }: Props) {
+  const [name, setName] = useState('');
   const [color, setColor] = useState(TYPE_COLORS[0]);
   const [onset, setOnset] = useState(15);       // minutes
   const [comeup, setComeup] = useState(30);
   const [peak, setPeak] = useState(60);
   const [offset, setOffset] = useState(90);
-  const [peakValue, setPeakValue] = useState(7);
+  const [interactionsLikeId, setInteractionsLikeId] = useState<string | undefined>(undefined);
   const [onsetFrac, setOnsetFrac] = useState(25); // percent
   const [onsetShape, setOnsetShape] = useState<CurveShape>('easeIn');
   const [comeupShape, setComeupShape] = useState<CurveShape>('easeOut');
@@ -204,7 +203,9 @@ export function TypeEditorModal({ visible, initial, onSave, onClose, isDark, cre
       setComeup(Math.round(initial.comeupDuration / 60_000));
       setPeak(Math.round(initial.peakDuration / 60_000));
       setOffset(Math.round(initial.offsetDuration / 60_000));
-      setPeakValue(initial.peakValue);
+      // A copy of a bundled substance keeps its interactions unless changed.
+      const sourceId = initial.isBuiltIn ? initial.id : initial.interactionsLikeId;
+      setInteractionsLikeId(INTERACTION_SOURCES.find(t => t.id === sourceId)?.id);
       setOnsetFrac(Math.round(initial.onsetEndFraction * 100));
       setOnsetShape(initial.onsetShape);
       setComeupShape(initial.comeupShape);
@@ -218,7 +219,7 @@ export function TypeEditorModal({ visible, initial, onSave, onClose, isDark, cre
       setComeup(30);
       setPeak(60);
       setOffset(90);
-      setPeakValue(7);
+      setInteractionsLikeId(undefined);
       setOnsetFrac(25);
       setOnsetShape('easeIn');
       setComeupShape('easeOut');
@@ -234,12 +235,12 @@ export function TypeEditorModal({ visible, initial, onSave, onClose, isDark, cre
     comeupDuration: comeup * 60_000,
     peakDuration: peak * 60_000,
     offsetDuration: offset * 60_000,
-    peakValue,
+    peakValue: PEAK_VALUE,
     onsetEndFraction: onsetFrac / 100,
     onsetShape,
     comeupShape,
     offsetShape,
-  }), [name, color, onset, comeup, peak, offset, peakValue, onsetFrac, onsetShape, comeupShape, offsetShape]);
+  }), [name, color, onset, comeup, peak, offset, onsetFrac, onsetShape, comeupShape, offsetShape]);
 
   function handleSave() {
     const base = {
@@ -249,7 +250,8 @@ export function TypeEditorModal({ visible, initial, onSave, onClose, isDark, cre
       comeupDuration: comeup * 60_000,
       peakDuration: peak * 60_000,
       offsetDuration: offset * 60_000,
-      peakValue,
+      peakValue: PEAK_VALUE,
+      interactionsLikeId,
       onsetEndFraction: onsetFrac / 100,
       onsetShape,
       comeupShape,
@@ -264,6 +266,8 @@ export function TypeEditorModal({ visible, initial, onSave, onClose, isDark, cre
     }
     onClose();
   }
+
+  const interactionSource = INTERACTION_SOURCES.find(t => t.id === interactionsLikeId);
 
   const bgColor = isDark ? '#111' : '#fff';
   const textColor = isDark ? '#ECEDEE' : '#11181C';
@@ -294,7 +298,7 @@ export function TypeEditorModal({ visible, initial, onSave, onClose, isDark, cre
               <Text style={[styles.headerBtn, { color: subColor }]}>Cancel</Text>
             </TouchableOpacity>
             <Text style={[styles.headerTitle, { color: textColor }]}>
-              {!initial ? (creatingSubstance ? 'New Substance' : 'New Type') : initial.isBuiltIn ? 'Customize' : 'Edit Type'}
+              {!initial ? 'New Substance' : initial.isBuiltIn ? 'Customize' : 'Edit Substance'}
             </Text>
             <TouchableOpacity onPress={handleSave}>
               <Text style={[styles.headerBtn, { color: color, fontWeight: '700' }]}>Save</Text>
@@ -303,6 +307,7 @@ export function TypeEditorModal({ visible, initial, onSave, onClose, isDark, cre
 
           <ScrollView
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.scroll}
           >
             {/* Preview */}
@@ -317,10 +322,42 @@ export function TypeEditorModal({ visible, initial, onSave, onClose, isDark, cre
                 style={[styles.textInput, { backgroundColor: inputBg, color: textColor }]}
                 value={name}
                 onChangeText={setName}
-                placeholder="Type name"
+                placeholder="Substance name"
                 placeholderTextColor={subColor}
                 maxLength={30}
               />
+            </View>
+
+            {/* Interactions */}
+            <View style={[styles.section, { backgroundColor: sectionBg, borderColor: sectionBorder }]}>
+              <Text style={[styles.sectionTitle, { color: subColor }]}>INTERACTIONS</Text>
+              <Text style={[styles.body, { color: textColor }]}>
+                {interactionSource
+                  ? `DoseAngel will warn you about combinations as if this were ${interactionSource.name}. The real risks may be different.`
+                  : 'DoseAngel has no interaction data for this substance and will not warn you about combinations. If it is similar to one of these, you can use its interactions.'}
+              </Text>
+              <View style={styles.chips} accessibilityRole="radiogroup">
+                {[undefined, ...INTERACTION_SOURCES].map(source => {
+                  const selected = source?.id === interactionsLikeId;
+                  return (
+                    <TouchableOpacity
+                      key={source?.id ?? 'none'}
+                      style={[
+                        styles.chip,
+                        { borderColor: selected ? textColor : sectionBorder, backgroundColor: selected ? textColor : inputBg },
+                      ]}
+                      onPress={() => setInteractionsLikeId(source?.id)}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: selected }}
+                    >
+                      {source && <View style={[styles.chipDot, { backgroundColor: source.color }]} />}
+                      <Text style={[styles.chipText, { color: selected ? bgColor : textColor }]}>
+                        {source?.name ?? 'None'}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </View>
 
             {/* Color */}
@@ -350,16 +387,10 @@ export function TypeEditorModal({ visible, initial, onSave, onClose, isDark, cre
               <Stepper label="Offset" value={offset} unit="min" step={5} min={1} max={720} onChange={setOffset} textColor={textColor} subColor={subColor} />
             </View>
 
-            {/* Amplitude */}
-            <View style={[styles.section, { backgroundColor: sectionBg, borderColor: sectionBorder }]}>
-              <Text style={[styles.sectionTitle, { color: subColor }]}>AMPLITUDE</Text>
-              <Stepper label="Peak value" value={peakValue} unit="" step={1} min={1} max={100} onChange={setPeakValue} textColor={textColor} subColor={subColor} />
-              <Stepper label="Onset reaches" value={onsetFrac} unit="% of peak" step={5} min={5} max={90} onChange={setOnsetFrac} textColor={textColor} subColor={subColor} />
-            </View>
-
             {/* Curve shapes */}
             <View style={[styles.section, { backgroundColor: sectionBg, borderColor: sectionBorder }]}>
               <Text style={[styles.sectionTitle, { color: subColor }]}>CURVE SHAPES</Text>
+              <Stepper label="Onset reaches" value={onsetFrac} unit="% of peak" step={5} min={5} max={90} onChange={setOnsetFrac} textColor={textColor} subColor={subColor} />
               <ShapePicker label="Onset" value={onsetShape} onChange={setOnsetShape} textColor={textColor} subColor={subColor} tint={color} />
               <ShapePicker label="Comeup" value={comeupShape} onChange={setComeupShape} textColor={textColor} subColor={subColor} tint={color} />
               <ShapePicker label="Offset" value={offsetShape} onChange={setOffsetShape} textColor={textColor} subColor={subColor} tint={color} />
@@ -430,6 +461,33 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     padding: 10,
     fontSize: 15,
+  },
+  body: {
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  chipDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+  },
+  chipText: {
+    fontSize: 14,
+    fontWeight: '600',
   },
   colorGrid: {
     flexDirection: 'row',

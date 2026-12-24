@@ -132,7 +132,7 @@ export function CreatePlanModal({ visible, isDark, defaultName, now, onCancel, o
     if (type?.isSubstance && state.showInteractionWarnings) {
       const otherSubstanceIds = existingSubstanceIds.filter(id => id !== typeId);
       if (otherSubstanceIds.length > 0) {
-        const rawPairs = getActiveInteractions([typeId, ...otherSubstanceIds])
+        const rawPairs = getActiveInteractions([type, ...state.types.filter(t => otherSubstanceIds.includes(t.id))])
           .filter(p => p.idA === typeId || p.idB === typeId)
           .filter(p => !p.interaction.status.startsWith('Low Risk'));
 

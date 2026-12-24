@@ -112,12 +112,12 @@ export function AddPlanEntryModal({ visible, onClose, onAdd, isDark, now, existi
     const map = new Map<string, InteractionStatus>();
     if (!state.showInteractionBadges) return map;
     if (existingSubstanceIds.length === 0) return map;
+    const existing = state.types.filter(t => existingSubstanceIds.includes(t.id));
     for (const type of state.types) {
       if (!type.isSubstance) continue;
       let worst: Interaction | undefined;
-      for (const existingId of existingSubstanceIds) {
-        if (existingId === type.id) continue;
-        const inter = getInteraction(type.id, existingId);
+      for (const other of existing) {
+        const inter = getInteraction(type, other);
         if (!inter) continue;
         if (!worst || INTERACTION_SEVERITY[inter.status] < INTERACTION_SEVERITY[worst.status]) {
           worst = inter;

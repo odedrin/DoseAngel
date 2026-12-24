@@ -4,8 +4,8 @@
  * Shown on the stopwatches screen when multiple substance stopwatches are
  * active and known interactions exist between them.
  *
- * Only substance types (isSubstance = true) are checked — generic built-in
- * and custom types are ignored because we have no interaction data for them.
+ * Substances the user added count only if they use a bundled substance's
+ * interactions (see getInteraction); otherwise there is no data for them.
  *
  * Interactions are sorted by severity (Dangerous first).
  * All severities are shown; Dangerous/Unsafe/Caution are visually prominent,
@@ -113,7 +113,7 @@ export function InteractionWarnings({ isDark }: Props) {
 
   if (substanceIds.length < 2) return null;
 
-  const pairs = getActiveInteractions(substanceIds)
+  const pairs = getActiveInteractions(state.types.filter(t => substanceIds.includes(t.id)))
     .sort((a, b) =>
       INTERACTION_SEVERITY[a.interaction.status] -
       INTERACTION_SEVERITY[b.interaction.status],

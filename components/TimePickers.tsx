@@ -1,6 +1,6 @@
 /**
  * Shared picker components used by AddPlanEntryModal, EditPlanEntryModal,
- * and EditStopwatchStartModal.
+ * and DoseTimePicker (StartTimePrompt, EditStopwatchStartModal).
  *
  * ClockPicker     — HH:MM drum-roll (circular, scrollable + tappable + keyboard).
  *                   Tapping either center wheel opens a combined HHMM keyboard edit:
@@ -252,6 +252,8 @@ export interface ClockPickerHandle {
   getHour: () => number;
   /** Returns the minute currently shown (including any uncommitted keyboard input). */
   getMinute: () => number;
+  /** True while a time is being typed on the keyboard. */
+  isEditing: () => boolean;
 }
 
 interface ClockPickerProps {
@@ -325,6 +327,7 @@ export const ClockPicker = forwardRef<ClockPickerHandle, ClockPickerProps>(funct
 
   // ── Imperative handle — lets modals read the pending value at save time ──
   useImperativeHandle(ref, () => ({
+    isEditing: () => hhmmEditing,
     getHour: () => {
       if (hhmmEditing) {
         const h = parseInt(digits[0] + digits[1], 10);

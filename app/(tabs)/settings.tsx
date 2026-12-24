@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  AppState,
   Linking,
   ScrollView,
   StyleSheet,
@@ -16,9 +17,10 @@ import { useColorSchemePreference } from '@/store/ColorSchemeContext';
 import type { ColorSchemePreference } from '@/store/ColorSchemeContext';
 import { useStopwatch } from '@/store/StopwatchContext';
 import { DisclosureModal } from '@/components/DisclosureModal';
-import { TypesSection } from '@/components/TypesSection';
+import { PLANS_ENABLED } from '@/constants/features';
 import { useTour } from '@/store/TourContext';
-import { useTourTarget } from '@/store/tourTargets';
+import { DOSE_REMINDERS_SUPPORTED, hasReminderPermission, requestReminderPermission } from '@/utils/doseReminders';
+import { SimpleModeBanner, confirmExitSimpleMode } from '@/components/SimpleMode';
 
 const SCHEME_OPTIONS: { label: string; value: ColorSchemePreference }[] = [
   { label: 'System', value: 'system' },
@@ -29,26 +31,40 @@ const SCHEME_OPTIONS: { label: string; value: ColorSchemePreference }[] = [
 export default function SettingsScreen() {
   const colorScheme = useColorScheme() ?? 'light';
   const isDark = colorScheme === 'dark';
-  const { state, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, setPlanOverlayMode } = useStopwatch();
+  const { state, toggleInteractionWarnings, toggleInteractionBadges, toggleRedoseWarnings, toggleAlwaysShowAlcohol, toggleAlwaysShowCannabis, setDoseReminders, setPlanOverlayMode, setSimpleMode } = useStopwatch();
   const { colorSchemePreference, setColorScheme } = useColorSchemePreference();
   const [disclosureVisible, setDisclosureVisible] = useState(false);
-  const [typesExpanded, setTypesExpanded] = useState(false);
   const tour = useTour();
 
-  // Onboarding tour target — see store/TourContext.tsx for the step copy.
-  const harmReductionTourRef = useTourTarget('settings.harmReduction');
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-
-  // Tab screens stay mounted, so this ScrollView can still be scrolled down
-  // from an earlier visit when the tour lands here, leaving the spotlighted
-  // card above the top of the screen. Reset to the top whenever this step
-  // becomes active so the ring is always fully visible.
+  // The switch can be on while the phone blocks our notifications (turned off
+  // later in its settings). Re-checked on every return to the app.
+  const [remindersBlocked, setRemindersBlocked] = useState(false);
   useEffect(() => {
-    if (tour.active && tour.steps[tour.stepIndex]?.id === 'settings-harm') {
-      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    if (!DOSE_REMINDERS_SUPPORTED || !state.doseReminders) return;
+    const check = () => {
+      hasReminderPermission().then(ok => setRemindersBlocked(!ok)).catch(() => {});
+    };
+    check();
+    const sub = AppState.addEventListener('change', next => {
+      if (next === 'active') check();
+    });
+    return () => sub.remove();
+  }, [state.doseReminders]);
+
+  async function changeDoseReminders(on: boolean) {
+    if (on && !(await requestReminderPermission())) {
+      Alert.alert(
+        'Notifications are off',
+        'Your phone is blocking notifications from DoseAngel. Allow them in your phone settings, then turn this on again.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Open settings', onPress: () => Linking.openSettings() },
+        ],
+      );
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tour.active, tour.stepIndex]);
+    setDoseReminders(on);
+  }
 
   const bgColor   = isDark ? '#000' : '#F2F2F7';
   const cardBg    = isDark ? '#1E2022' : '#fff';
@@ -56,16 +72,64 @@ export default function SettingsScreen() {
   const subColor  = isDark ? '#9BA1A6' : '#687076';
   const sepColor  = isDark ? '#2A2D2F' : '#E5E5EA';
 
-  const visibleTypeCount = state.types.filter(t => !t.hidden).length;
-
-  // ── Scroll content is built as an array so the sticky index for the
-  // Types toggle is computed from its position, not hardcoded — it can't
-  // go stale if a block above it is reordered or removed later.
   const blocks: React.ReactNode[] = [];
 
   blocks.push(
     <View key="header" style={styles.header}>
       <Text style={[styles.screenTitle, { color: subColor }]}>SETTINGS</Text>
+    </View>,
+  );
+
+  // Simple mode (also toggled from the Live headline pill and the banner)
+  blocks.push(
+    <View key="simple-mode">
+      <Text style={[styles.groupLabel, { color: subColor }]}>Simple Mode</Text>
+      <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <View style={[styles.row, { borderBottomWidth: 0 }]}>
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: textColor }]}>Simple mode</Text>
+            <Text style={[styles.rowSub, { color: subColor }]}>
+              Bigger buttons and fewer options, for when you{"'"}re under the influence. You can also turn it on from the Live screen.
+            </Text>
+          </View>
+          <Switch
+            value={state.simpleMode}
+            onValueChange={on => (on ? setSimpleMode(true) : confirmExitSimpleMode(() => setSimpleMode(false)))}
+            trackColor={{ false: isDark ? '#3a3a3c' : '#E5E5EA', true: '#30D158' }}
+            thumbColor="#fff"
+          />
+        </View>
+      </View>
+    </View>,
+  );
+
+  if (DOSE_REMINDERS_SUPPORTED) blocks.push(
+    <View key="notifications">
+      <Text style={[styles.groupLabel, { color: subColor }]}>Notifications</Text>
+      <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <View style={[styles.row, { borderBottomWidth: 0 }]}>
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: textColor }]}>Scheduled Dose Reminders</Text>
+            <Text style={[styles.rowSub, { color: subColor }]}>
+              Get a notification when the time you scheduled arrives. It never names the substance. It may come a few minutes late on some phones.
+            </Text>
+            {state.doseReminders && remindersBlocked && (
+              <TouchableOpacity onPress={() => Linking.openSettings()} activeOpacity={0.6} accessibilityRole="button">
+                <Text style={[styles.rowSub, { color: '#FF3B30' }]}>
+                  Your phone is blocking these notifications. Tap to open settings.
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          <Switch
+            value={state.doseReminders}
+            onValueChange={changeDoseReminders}
+            trackColor={{ false: isDark ? '#3a3a3c' : '#E5E5EA', true: '#30D158' }}
+            thumbColor="#fff"
+            accessibilityLabel="Scheduled dose reminders"
+          />
+        </View>
+      </View>
     </View>,
   );
 
@@ -118,11 +182,7 @@ export default function SettingsScreen() {
   blocks.push(
     <View key="harm-reduction">
       <Text style={[styles.groupLabel, { color: subColor }]}>Harm Reduction</Text>
-      {/* Tour ref lives on the card itself, not the group wrapper above —
-          the wrapper has no width constraint of its own and stretches
-          full-bleed, which measured wider than the screen. The card has
-          the marginHorizontal that actually matches what's drawn on screen. */}
-      <View ref={harmReductionTourRef} style={[styles.card, { backgroundColor: cardBg }]}>
+      <View style={[styles.card, { backgroundColor: cardBg }]}>
         <View style={[styles.row, { borderBottomColor: sepColor }]}>
           <View style={styles.rowText}>
             <Text style={[styles.rowTitle, { color: textColor }]}>Interaction Badges</Text>
@@ -166,43 +226,43 @@ export default function SettingsScreen() {
           />
         </View>
       </View>
-    </View>,
-  );
-
-  // Types — sticky toggle. The index is captured immediately after pushing
-  // this block, so stickyHeaderIndices always points at the right element.
-  blocks.push(
-    <View key="types-toggle" style={[styles.typesToggleWrap, { backgroundColor: bgColor }]}>
-      <Text style={[styles.groupLabel, { color: subColor, marginBottom: 6 }]}>Substances Library</Text>
-      <TouchableOpacity
-        style={[styles.typesToggleCard, { backgroundColor: cardBg }]}
-        onPress={() => setTypesExpanded(e => !e)}
-        activeOpacity={0.7}
-      >
-        <View style={styles.rowText}>
-          <Text style={[styles.rowTitle, { color: textColor }]}>Manage</Text>
-          <Text style={[styles.rowSub, { color: subColor }]}>
-            {visibleTypeCount} type{visibleTypeCount !== 1 ? 's' : ''} configured
-          </Text>
+      <View style={[styles.card, styles.secondCard, { backgroundColor: cardBg }]}>
+        <View style={[styles.row, { borderBottomColor: sepColor }]}>
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: textColor }]}>Always Mention Alcohol</Text>
+            <Text style={[styles.rowSub, { color: subColor }]}>
+              When you tap + and open a substance{"'"}s details, show how it interacts with alcohol, even if you are not tracking alcohol.
+            </Text>
+          </View>
+          <Switch
+            value={state.alwaysShowAlcohol}
+            onValueChange={toggleAlwaysShowAlcohol}
+            trackColor={{ false: isDark ? '#3a3a3c' : '#E5E5EA', true: '#30D158' }}
+            thumbColor="#fff"
+            accessibilityLabel="Always mention alcohol"
+          />
         </View>
-        <Text style={[styles.typesChevron, { color: subColor }]}>
-          {typesExpanded ? '▲' : '▼'}
-        </Text>
-      </TouchableOpacity>
+        <View style={[styles.row, { borderBottomWidth: 0 }]}>
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: textColor }]}>Always Mention Cannabis</Text>
+            <Text style={[styles.rowSub, { color: subColor }]}>
+              The same for cannabis, smoked or edible.
+            </Text>
+          </View>
+          <Switch
+            value={state.alwaysShowCannabis}
+            onValueChange={toggleAlwaysShowCannabis}
+            trackColor={{ false: isDark ? '#3a3a3c' : '#E5E5EA', true: '#30D158' }}
+            thumbColor="#fff"
+            accessibilityLabel="Always mention cannabis"
+          />
+        </View>
+      </View>
     </View>,
   );
-  const typesStickyIndex = blocks.length - 1;
 
-  if (typesExpanded) {
-    blocks.push(
-      <View key="types-body">
-        <TypesSection isDark={isDark} />
-      </View>,
-    );
-  }
-
-  // Graph
-  blocks.push(
+  // Graph (only holds the plan overlay setting)
+  if (PLANS_ENABLED) blocks.push(
     <View key="graph">
       <Text style={[styles.groupLabel, { color: subColor }]}>Graph</Text>
       <View style={[styles.card, { backgroundColor: cardBg }]}>
@@ -288,7 +348,7 @@ export default function SettingsScreen() {
         <View style={[styles.sep, { backgroundColor: sepColor }]} />
         <TouchableOpacity
           style={styles.infoRow}
-          onPress={() => tour.start()}
+          onPress={() => tour.start({ simpleMode: state.simpleMode })}
           activeOpacity={0.6}
         >
           <Text style={[styles.infoLabel, { color: subColor }]}>Interactive tour</Text>
@@ -348,11 +408,10 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: bgColor }]}>
+      <SimpleModeBanner />
       <ScrollView
-        ref={scrollRef}
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
-        stickyHeaderIndices={[typesStickyIndex]}
       >
         {blocks}
       </ScrollView>
@@ -398,6 +457,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
   },
+  secondCard: { marginTop: 12 },
 
   row: {
     flexDirection: 'row',
@@ -449,24 +509,6 @@ const styles = StyleSheet.create({
   },
   segmentTextActive: {
     fontWeight: '600',
-  },
-
-  // Types sticky toggle
-  typesToggleWrap: {
-    paddingBottom: 2,
-  },
-  typesToggleCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginHorizontal: 16,
-    borderRadius: 12,
-    padding: 16,
-    gap: 12,
-  },
-  typesChevron: {
-    fontSize: 12,
-    opacity: 0.6,
   },
 
   disclaimer: {

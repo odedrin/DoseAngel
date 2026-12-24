@@ -18,6 +18,8 @@ import {
   View,
 } from 'react-native';
 import { formatDuration } from '@/engine/curveEngine';
+import { formatClock } from '@/utils/formatClock';
+import type { RedoseConflict } from '@/hooks/use-interaction-guard';
 
 interface Props {
   visible: boolean;
@@ -34,6 +36,12 @@ interface Props {
    * Defaults to true.
    */
   modal?: boolean;
+  /**
+   * Timing details from computeDoseConflicts. When present, the copy adapts
+   * to scheduled doses (a future start, or a later dose that lands before
+   * this one peaks). When absent, the classic "last dose hasn't peaked" copy.
+   */
+  info?: RedoseConflict | null;
 }
 
 export function RedoseWarningModal({
@@ -44,6 +52,7 @@ export function RedoseWarningModal({
   onConfirm,
   onCancel,
   modal = true,
+  info,
 }: Props) {
   if (!visible) return null;
 
@@ -52,6 +61,8 @@ export function RedoseWarningModal({
   const subColor     = isDark ? '#9BA1A6' : '#687076';
   const borderColor  = isDark ? '#333' : '#E0E0E0';
   const confirmColor = '#FF9500';
+  const bold = { fontWeight: '700' as const, color: textColor };
+  const confirmLabel = info?.isScheduled ? 'Schedule anyway' : 'Redose anyway';
 
   const dialogContent = (
     <View style={styles.overlay}>
@@ -60,9 +71,27 @@ export function RedoseWarningModal({
         <Text style={styles.icon}>⏱</Text>
         <Text style={[styles.title, { color: textColor }]}>Not Peaked Yet</Text>
         <Text style={[styles.body, { color: subColor }]}>
-          Your last dose of <Text style={{ fontWeight: '700', color: textColor }}>{typeName}</Text> hasn't
-          peaked yet, about <Text style={{ fontWeight: '700', color: textColor }}>{formatDuration(remainingMs)}</Text> to go.
-          Are you sure you want to take more?
+          {info?.otherIsLater ? (
+            <>
+              You have another dose of <Text style={bold}>{typeName}</Text> scheduled
+              at <Text style={bold}>{formatClock(info.otherStart, Date.now())}</Text>, about{' '}
+              <Text style={bold}>{formatDuration(info.remainingMs)}</Text> before this one would peak.
+              Are you sure you want to take both?
+            </>
+          ) : info?.isScheduled ? (
+            <>
+              At <Text style={bold}>{formatClock(info.startTime, Date.now())}</Text>, your earlier dose
+              of <Text style={bold}>{typeName}</Text> {"still won't have peaked, about "}
+              <Text style={bold}>{formatDuration(info.remainingMs)}</Text> to go.
+              Are you sure you want to schedule more?
+            </>
+          ) : (
+            <>
+              Your last dose of <Text style={bold}>{typeName}</Text>{" hasn't "}
+              peaked yet, about <Text style={bold}>{formatDuration(remainingMs)}</Text> to go.
+              Are you sure you want to take more?
+            </>
+          )}
         </Text>
 
         <View style={[styles.btnRow, { borderTopColor: borderColor }]}>
@@ -71,7 +100,7 @@ export function RedoseWarningModal({
           </TouchableOpacity>
           <View style={[styles.btnDivider, { backgroundColor: borderColor }]} />
           <TouchableOpacity style={[styles.btn, { backgroundColor: bgColor }]} onPress={onConfirm} activeOpacity={0.6}>
-            <Text style={[styles.confirmText, { color: confirmColor }]}>Redose anyway</Text>
+            <Text style={[styles.confirmText, { color: confirmColor }]}>{confirmLabel}</Text>
           </TouchableOpacity>
         </View>
 
